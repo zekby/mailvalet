@@ -4,10 +4,11 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "test": "bun test --timeout 30000",
-    "typecheck": "bun check --no-script && bun check --no-script -p web",
+    "test": "bun run build:relay && bun test --timeout 30000",
+    "typecheck": "bun run build:relay && bun check --no-script && bun check --no-script -p web",
     "schema:auth": "bun scripts/auth-schema.ts",
     "migrate:local": "bun --bun wrangler d1 migrations apply DB --local",
+    "build:relay": "bun scripts/relay.ts",
     "build:ui": "bun scripts/fonts.ts && bun --bun tailwindcss -i ui/app.css -o public/app.css --minify",
     "build:pages": "bun scripts/pages.ts",
     "build:og": "bun scripts/og.ts",
@@ -18,7 +19,7 @@
     "setup": "bun scripts/setup.ts",
     "upgrade": "bun scripts/upgrade.ts",
     "telegram": "bun scripts/telegram.ts",
-    "build": "bun run build:ui && bun run build:pages && bun run build:web",
+    "build": "bun run build:relay && bun run build:ui && bun run build:pages && bun run build:web",
     "check": "bun run test && bun run build && bun run typecheck",
     "deploy": "bun run build:web && bun --bun wrangler d1 migrations apply DB --remote && bun --bun wrangler deploy"
   },

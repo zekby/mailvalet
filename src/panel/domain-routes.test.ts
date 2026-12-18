@@ -1,8 +1,11 @@
 // The domain routes of /api/panel as the browser calls them, and the inbound doors mounted beside them: a domain added with the
-// hint that its mail goes elsewhere, a relay whose secret is told once, sending set and dropped, and the setup links.
+// hint that its mail goes elsewhere, a relay whose secret is told once, sending set and dropped, the setup links, and a setup in
+// the person's own Cloudflare with a one-time token.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { RECORD, type RecordType } from "../core/dns.ts";
+import { CLOUDFLARE_API } from "../domains/cloudflare-api.ts";
 import { json, signIn, type World, world } from "../testing/app.ts";
+import { CF_TOKEN, cloudflareFake } from "../testing/cloudflare.ts";
 
 const EMAIL = "sam@example.com";
 let w: World;
@@ -68,4 +71,31 @@ test("the doors answer without a session: a relay post unsigned is turned back, 
 	expect((await w.ask("/api/inbound/relay/d1", { method: "POST", body: "mail" })).status).toBe(401);
 	expect((await w.ask("/api/inbound/resend/d1", { method: "POST", body: "{}" })).status).toBe(404);
 	expect((await w.ask("/api/inbound/mta", { method: "POST", body: "{}" })).status).toBe(404);
+});
+
+test("Set up with Cloudflare: a malformed token is turned back, a catch-all in use asks first (409), and the token is answered nowhere", async () => {
+	const zone = "1".repeat(32);
+	const cf = cloudflareFake();
+	cf.zones.push({ id: zone, name: "example.com" });
+	cf.routing.add(zone);
+	cf.catchAll.set(zone, { enabled: true, actions: [{ type: "forward", value: ["me@elsewhere.example"] }] });
+	const stub = globalThis.fetch;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (!url.startsWith(CLOUDFLARE_API)) return stub(input, init);
+		return (await cf.handle(new Request(input, init))) ?? new Response(null, { status: 404 });
+	}) as typeof fetch;
+	const cookie = await signIn(w, EMAIL);
+	const view = (await (await w.ask("/api/panel/domains", json(cookie, "POST", { name: "example.com" }))).json()) as View;
+	const path = `/api/panel/domains/${view.id}/cloudflare`;
+	expect((await w.ask(path, json(cookie, "POST", { token: "short", setup: "relay" }))).status).toBe(400);
+	const asked = await w.ask(path, json(cookie, "POST", { token: CF_TOKEN, setup: "relay" }));
+	expect(asked.status).toBe(409);
+	expect(await asked.json()).toMatchObject({ error: "catch_all_in_use" });
+	const written = await w.ask(path, json(cookie, "POST", { token: CF_TOKEN, setup: "records" }));
+	expect(written.status).toBe(200);
+	const done = await written.text();
+	expect(JSON.parse(done)).toMatchObject({ wrote: 1, script: null, view: { id: view.id } });
+	expect(done).not.toContain(CF_TOKEN);
+	expect((await w.ask("/api/panel/domains/nope/cloudflare", json(cookie, "POST", { token: CF_TOKEN, setup: "records" }))).status).toBe(404);
 });

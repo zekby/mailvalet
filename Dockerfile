@@ -13,8 +13,9 @@ COPY ui ./ui
 COPY web ./web
 COPY scripts ./scripts
 COPY public ./public
+COPY deploy ./deploy
 
-RUN bun run build:ui && bun run --cwd web build
+RUN bun run build:relay && bun run build:ui && bun run --cwd web build
 
 FROM oven/bun:1-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS runtime
 WORKDIR /app
@@ -27,6 +28,7 @@ COPY tsconfig.json ./
 COPY src ./src
 COPY migrations ./migrations
 COPY --from=builder /app/public ./public
+COPY --from=builder /app/src/domains/relay-script.gen.ts ./src/domains/relay-script.gen.ts
 
 # Only the database directory is the server's to write: the code stays root's, and the root filesystem may be read-only.
 RUN mkdir -p /data && chown bun:bun /data

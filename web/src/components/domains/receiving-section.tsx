@@ -1,8 +1,10 @@
-// Step 2 of a domain's page: how its mail comes in. The ways this copy offers as cards (the free ones first), none picked while
-// the domain has none, what the picked one needs, and, once one is set, the MX records it asks for and a check of them now.
+// Step 2 of a domain's page: how its mail comes in. The ways this copy offers as cards (the free ones first), the one that fits the
+// domain's DNS picked and marked while it has none, what the picked one needs, and, once one is set, the MX records it asks for
+// and a check of them now. The relay is set up in one go with Cloudflare; by hand stays one click away.
 import type { LucideIcon } from "lucide-react"
-import { BuildingIcon, CloudIcon, InboxIcon, InfoIcon, KeyRoundIcon, ServerIcon } from "lucide-react"
+import { BuildingIcon, CloudIcon, InboxIcon, InfoIcon, KeyRoundIcon, ServerIcon, SparklesIcon } from "lucide-react"
 import { useState } from "react"
+import { CloudflareSetup } from "@/components/domains/cloudflare-setup"
 import { Records } from "@/components/domains/dns-records"
 import { OptionCard, type Tag } from "@/components/domains/option-card"
 import { ResendPanel, SimplePanel } from "@/components/domains/provider-panels"
@@ -26,6 +28,20 @@ const LOOK: Record<ChosenProvider, { icon: LucideIcon; tags: readonly Tag[]; rec
   mta: { icon: ServerIcon, tags: [{ text: "MTA Hooks" }], records: "Point every MX record here." },
 }
 
+/** The way that fits the domain's DNS: the relay at a Cloudflare apex whose mail goes nowhere else, Resend anywhere else. */
+function fitOf(view: DomainView, providers: readonly ChosenProvider[]): ChosenProvider | null {
+  const fit = view.cloudflare?.relay ? "relay" : "resend"
+  return providers.includes(fit) ? fit : null
+}
+
+/** Why the fitting way fits, when DNS told. */
+function fitSaid(view: DomainView): string | null {
+  if (view.cloudflare?.relay) return `${view.name} has its DNS on Cloudflare, so the relay sets up there in one go.`
+  if (!view.cloudflare) return null
+  const why = view.apexConflict ? "its mail already goes elsewhere" : "Email Routing sends every address to a Worker only at the top of a zone"
+  return `${view.name} has its DNS on Cloudflare, but ${why}. Resend brings agent mail in, and step 1 writes its records in Cloudflare.`
+}
+
 const RECORDS_SAID: Record<Receiving, string> = {
   unchecked: "Not checked yet. Every MX record must name these hosts.",
   ready: "Every MX record names these hosts. Mail comes in.",
@@ -33,7 +49,9 @@ const RECORDS_SAID: Record<Receiving, string> = {
 }
 
 export function ReceivingSection({ view, providers }: { view: DomainView; providers: ChosenProvider[] }) {
-  const [picked, setPicked] = useState<DomainProvider>(view.provider)
+  const fit = view.provider === "none" ? fitOf(view, providers) : null
+  const [picked, setPicked] = useState<DomainProvider>(fit ?? view.provider)
+  const [byHand, setByHand] = useState(false)
   const set = useSetProvider()
   const { button, result } = useCheckNow(view.id)
   const apply = (body: DomainProviderBody) =>
@@ -56,9 +74,24 @@ export function ReceivingSection({ view, providers }: { view: DomainView; provid
     >
       <RadioGroup aria-label="How mail comes in" value={picked} onValueChange={(next) => setPicked(next as DomainProvider)} className="grid gap-2.5 sm:grid-cols-2">
         {shown.map((one) => (
-          <OptionCard key={one} group="provider" value={one} icon={LOOK[one].icon} title={PROVIDER[one].label} says={PROVIDER[one].says} tags={LOOK[one].tags} inUse={one === view.provider} />
+          <OptionCard
+            key={one}
+            group="provider"
+            value={one}
+            icon={LOOK[one].icon}
+            title={PROVIDER[one].label}
+            says={PROVIDER[one].says}
+            tags={one === fit ? [{ text: "Fits this domain", free: true }, ...LOOK[one].tags] : LOOK[one].tags}
+            inUse={one === view.provider}
+          />
         ))}
       </RadioGroup>
+      {fit && picked === fit && fitSaid(view) ? (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          <SparklesIcon className="mr-1.5 inline size-3.5 align-[-2px] text-primary" />
+          {fitSaid(view)}
+        </p>
+      ) : null}
       {picked === "none" ? (
         <p className="text-[0.8125rem] text-muted-foreground">
           <InfoIcon className="mr-1.5 inline size-3.5 align-[-2px]" />
@@ -71,7 +104,15 @@ export function ReceivingSection({ view, providers }: { view: DomainView; provid
         </p>
       ) : null}
       {picked === "none" ? null : picked === "relay" ? (
-        <RelayPanel view={view} secret={set.data?.secret ?? null} pending={set.isPending} make={() => apply({ provider: "relay" })} copied={() => set.reset()} />
+        <>
+          <CloudflareSetup view={view} kind="relay" />
+          <details open={byHand || Boolean(set.data?.secret)} onToggle={(event) => setByHand(event.currentTarget.open)}>
+            <summary className="cursor-pointer text-[0.8125rem] font-medium text-muted-foreground">Set it up by hand instead</summary>
+            <div className="mt-3">
+              <RelayPanel view={view} secret={set.data?.secret ?? null} pending={set.isPending} make={() => apply({ provider: "relay" })} copied={() => set.reset()} />
+            </div>
+          </details>
+        </>
       ) : picked === "resend" ? (
         <ResendPanel inUse={view.provider === "resend"} pending={set.isPending} connect={(key) => apply({ provider: "resend", key })} />
       ) : (

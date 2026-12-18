@@ -1,9 +1,9 @@
 // Own domains for `bun run dev:mock` (mock.ts): the domain routes of the panel API over the made-up list of mock-domain-data.ts.
 // Names are read by the Worker's own rules (src/domains/names.ts), so the Add domain page meets the refusals it would there.
 import { apexOf, domainName, underShared } from "../../../src/domains/names.ts"
-import type { DomainProviderBody, DomainRow, DomainSendingBody, DomainView, Domains, NewDomainBody } from "../../../src/panel/types.ts"
+import type { DomainCloudflareBody, DomainCloudflareSet, DomainProviderBody, DomainRow, DomainSendingBody, DomainView, Domains, NewDomainBody } from "../../../src/panel/types.ts"
 import { DAY, now } from "./mock-data.ts"
-import { domains, LIMITS, type Mock, MX_ELSEWHERE, recordsOf, SHARED } from "./mock-domain-data.ts"
+import { domains, LIMITS, type Mock, MX_ELSEWHERE, ON_CLOUDFLARE, recordsOf, SHARED } from "./mock-domain-data.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
 
 export type InboxLinks = { countOn: (name: string) => number; dropOn: (name: string) => void }
@@ -25,6 +25,7 @@ function viewOf(domain: Mock, links: InboxLinks): DomainView {
     checks: domain.checks.slice(0, 10),
     endpoint: domain.provider === "relay" ? `https://mailvalet.example.com/api/inbound/relay/${domain.id}` : null,
     apexConflict: elsewhere ? { hosts: elsewhere, suggest: apex ? `agents.${domain.name}` : null } : null,
+    cloudflare: ON_CLOUDFLARE.includes(apexOf(domain.name) ?? "") ? { relay: apex && !elsewhere } : null,
   }
 }
 
@@ -53,6 +54,21 @@ function setSending(domain: Mock, body: DomainSendingBody): Response | null {
   update(domain, { carrier: body.kind, sending: ready ? "ready" : "off" })
   noted(domain, "sending", body.kind)
   return null
+}
+
+/** Sets up the person's own Cloudflare as src/domains/cloudflare-setup.ts does: the relay only at an apex whose mail goes nowhere else. */
+function setUpCloudflare(domain: Mock, sent: DomainCloudflareBody, links: InboxLinks): Response {
+  const relay = sent.setup === "relay"
+  if (relay && apexOf(domain.name) !== domain.name) return refuse("not_apex", "Email Routing sends every address to a Worker only at the top of a zone. Bring its mail in with Resend.", 422)
+  if (relay && MX_ELSEWHERE[domain.name]) return refuse("mx_conflict", `${domain.name} gets its mail elsewhere now. Add agents.${domain.name} for agents instead, with Resend.`, 422)
+  if (relay) {
+    update(domain, { provider: "relay", receiving: "unchecked" })
+    noted(domain, "provider", "relay")
+  }
+  noted(domain, "cloudflare", sent.setup)
+  const script = relay ? `mailvalet-relay-${domain.name.replaceAll(".", "-")}` : null
+  const outcome = verify(domain)
+  return json({ view: viewOf(domain, links), outcome, script, wrote: 1, literalRules: 0, tokens: "https://dash.cloudflare.com/?to=/:account/api-tokens" } satisfies DomainCloudflareSet)
 }
 
 /** The domain routes of the panel API, over the made-up list. `links` reads and removes the inboxes on a domain. */
@@ -92,6 +108,7 @@ export function domainAnswer(method: string, path: string, body: unknown, links:
     const secret = sent.provider === "relay" ? `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "") : null
     return json({ view: viewOf(domain, links), secret })
   }
+  if (part === "POST /cloudflare") return setUpCloudflare(domain, body as DomainCloudflareBody, links)
   if (part === "POST /connect") {
     if (domain.provider === "resend") return json({ dnsHost: "Cloudflare", links: [{ by: "resend", purpose: "mail", url: "https://resend.com/domains" }] })
     return json(domain.name.endsWith("rivers.family") ? { dnsHost: "Cloudflare", links: [{ by: "domain_connect", purpose: "dns", url: "https://dash.cloudflare.com/" }] } : { dnsHost: null, links: [] })

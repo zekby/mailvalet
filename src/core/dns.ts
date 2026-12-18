@@ -3,7 +3,7 @@
 import { jsonWithin } from "./bounded.ts";
 
 export const DOH = "https://cloudflare-dns.com/dns-query";
-export const RECORD = { A: 1, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, SRV: 33 } as const;
+export const RECORD = { A: 1, NS: 2, CNAME: 5, MX: 15, TXT: 16, AAAA: 28, SRV: 33 } as const;
 export type RecordType = keyof typeof RECORD;
 
 /** RCODE 0 and 3 (RFC 1035 4.1.1): the name has records, or no such name. Anything else the resolver could not answer. */

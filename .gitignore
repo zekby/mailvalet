@@ -18,6 +18,7 @@ public/llms.txt
 public/robots.txt
 public/sitemap.xml
 public/.well-known/
+src/domains/relay-script.gen.ts
 *.tsbuildinfo
 .env.local
 .env.*.local

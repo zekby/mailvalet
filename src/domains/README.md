@@ -10,6 +10,7 @@ The domains agent inboxes (`src/gate/README.md`) live on. Two kinds:
 ```
 panel --POST /domains--> pending, no provider (`none`), a TXT token (3 days), apexConflict when its MX already names hosts
       --PUT /domains/:id/provider--> how its mail comes in (Providers)
+      --POST /domains/:id/cloudflare--> a one-time Cloudflare token: relay set up in one go, or its records written
       --PUT /domains/:id/sending--> how its inboxes send (Carriers)
       --POST /domains/:id/verify--> DoH: TXT _mailvalet.<domain> = mailvalet-verify=<token> --> verified
                                         every MX one of the provider's hosts --> receiving ready (none: unchecked)
@@ -33,6 +34,20 @@ A relay's secret is made each time `relay` is set and answered once; setting it 
 person's Resend key, makes or finds the domain there with receiving on (and sending on when `resend` is also its carrier), and a
 webhook to this copy; the webhook goes when the provider changes or the domain is removed. A new provider sets receiving back to
 `unchecked` until the next check.
+
+## Set up with Cloudflare
+
+`POST /domains/:id/cloudflare` takes a one-time Cloudflare API token. The panel offers it when the name servers are Cloudflare's
+(`cloudflare` in the view, read over DoH), and `relay` only at a zone's apex with no MX of another host.
+
+- `relay`: zone, MX guard, Email Routing, catch-all, literal rules, the Worker and the records are all read first, then the
+  domain's own Worker (`mailvalet-relay-<domain>`, at most 63 characters) is uploaded with `MAILVALET_INBOUND` and a new sealed
+  `RELAY_SECRET`, workers.dev off, Email Routing on, the catch-all sent to it and the TXT record written. A catch-all in use is
+  replaced only with `replaceCatchAll`.
+- `records`: the domain's records written into its zone (apex or subdomain).
+
+Records carry the comment `Mailvalet`: one already right is kept, one of Mailvalet's own is changed, other TXT records stay, and
+another MX or CNAME at the name stops the setup before any write. The token goes only to `CLOUDFLARE_API` and is never kept.
 
 Resend checks a domain's records only when asked. Each check of a proven domain on Resend (provider or carrier) asks it to verify
 the domain when it has not and is not at it already, and keeps the records Resend asks for now; one Resend domain is asked once.
@@ -66,7 +81,8 @@ the carrier turns down at a send stops the domain's sending (`operations.ts`). S
 | `resend.ts` | The person's Resend account: domain, capabilities, records, verification, webhook, connect link. Every answer read through a schema. |
 | `refresh.ts` | A check's look at Resend: verification asked, records kept, a Resend carrier turned ready. |
 | `connect.ts` | Setup links (`POST /domains/:id/connect`): Domain Connect (`_domainconnect` TXT) and Resend's own link. |
-| `conflict.ts` | `apexConflict`: other MX hosts already on the name, and `agents.<name>` to use instead at the apex. |
+| `conflict.ts` | `apexConflict`: other MX hosts already on the name, and `agents.<name>` instead; `cloudflare`: the zone is on Cloudflare. |
+| `cloudflare-*.ts` | Set up with Cloudflare: token links (`-token`, pure), API client (`-api`), records (`-dns`), relay Worker (`-relay`), the flow (`-setup`). |
 | `hold.ts` | `mayHold`: whether an inbox holds and sends now, from its binding (`inbox_binding`) and its domain. Pure. |
 
 ## What holds
@@ -87,4 +103,4 @@ the carrier turns down at a send stops the domain's sending (`operations.ts`). S
 ## Limits
 
 - 10 own domains a person, 50 inboxes a person, 5 of them on shared domains.
-- 30 checks and setup links an hour a person, 20 provider and 20 carrier changes, 5 test mails.
+- 30 checks and setup links an hour a person, 20 provider changes and Cloudflare setups, 20 carrier changes, 5 test mails.

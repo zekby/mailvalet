@@ -2,19 +2,20 @@
 // imports this file through types.ts, so nothing here may run code.
 import type * as z from "zod";
 import type { Outcome } from "../domains/check.ts";
+import type { CLOUDFLARE_BODY, CloudflareDone, CloudflareSetError } from "../domains/cloudflare-setup.ts";
 import type { Connect, ConnectLink } from "../domains/connect.ts";
 import type { Hold } from "../domains/hold.ts";
 import type { CarrierKind, ChosenProvider, DomainProvider } from "../domains/names.ts";
 import type { SENDING_BODY, SendingError, Tested } from "../domains/sending.ts";
 import type { PROVIDER_BODY, ProviderSetError } from "../domains/setup.ts";
-import type { ApexConflict, DnsRecord, DomainCheck, DomainRow, DomainView, Ownership, Receiving, Sending } from "../domains/store.ts";
+import type { ApexConflict, CloudflareFit, DnsRecord, DomainCheck, DomainRow, DomainView, Ownership, Receiving, Sending } from "../domains/store.ts";
 import type { Accept } from "../gate/accept.ts";
 import type { InboxRow } from "../gate/inboxes.ts";
 import type { Named } from "./queries/names.ts";
 import type { NEW_DOMAIN } from "./routes/domains.ts";
 import type { CHANGE_INBOX, NEW_INBOX } from "./routes/inboxes.ts";
 
-export type { Accept, ApexConflict, CarrierKind, ChosenProvider, DnsRecord, DomainCheck, DomainProvider, DomainRow, DomainView, Hold, InboxRow, Ownership, Receiving, Sending };
+export type { Accept, ApexConflict, CarrierKind, ChosenProvider, CloudflareFit, DnsRecord, DomainCheck, DomainProvider, DomainRow, DomainView, Hold, InboxRow, Ownership, Receiving, Sending };
 
 /**
  * GET /inboxes: the person's agent inboxes (src/gate/README.md). `domains`: the domains the person may make one on now, the copy's
@@ -56,6 +57,14 @@ export type DomainProviderBody = z.input<typeof PROVIDER_BODY>;
 /** `secret`: the relay's new secret, answered this once; the relay Worker posts to `view.endpoint` with it. */
 export type DomainProviderSet = { view: DomainView; secret: string | null };
 export type DomainProviderError = Exclude<ProviderSetError, "not_found">;
+/**
+ * POST /domains/:id/cloudflare: a one-time token, never kept. `relay` sets up the relay with Email Routing at a zone's apex;
+ * `records` writes the records the domain needs now. `replaceCatchAll`: the person agreed to replace a catch-all in use (409
+ * `catch_all_in_use` asks). The answer has the domain checked after it, and where to delete the token.
+ */
+export type DomainCloudflareBody = z.input<typeof CLOUDFLARE_BODY>;
+export type DomainCloudflareSet = CloudflareDone;
+export type DomainCloudflareError = Exclude<CloudflareSetError, "not_found">;
 /** POST /domains/:id/connect: links to where the domain's records are set. */
 export type DomainConnect = Connect;
 export type { ConnectLink as DomainConnectLink };

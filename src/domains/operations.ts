@@ -1,10 +1,11 @@
 // What was done with a domain and how it ended (`domain_operation`): its DNS checks, its provider and carrier set, a carrier the
-// sender's server turned down. Codes only, never what DNS or a server said. The person reads the newest in the panel.
+// sender's server turned down, a setup in the person's own Cloudflare. Codes only, never what DNS, a server or Cloudflare said.
+// The person reads the newest in the panel.
 import { randomId } from "../core/crypto.ts";
 import type { CarrierKind } from "./names.ts";
 
 /** What each record is of. */
-export type OperationKind = "check" | "provider" | "sending";
+export type OperationKind = "check" | "provider" | "sending" | "cloudflare";
 export const REVISION_BYTES = 12;
 
 export async function record(db: D1Database, domainId: string, kind: OperationKind, outcome: string, now: number): Promise<void> {

@@ -1,6 +1,7 @@
-// Step 1 of a domain's page: the TXT record that proves it is the person's, until when its value waits, one-click setup, a check
-// now, and the domain's recent checks and changes.
+// Step 1 of a domain's page: the TXT record that proves it is the person's, until when its value waits, one-click setup (and, for
+// DNS on Cloudflare, every record written there with a one-time token), a check now, and the domain's recent checks and changes.
 import { ClockIcon, RefreshCwIcon } from "lucide-react"
+import { CloudflareRecords } from "@/components/domains/cloudflare-setup"
 import { ConnectTool, Records } from "@/components/domains/dns-records"
 import { ToneAlert } from "@/components/domains/marks"
 import { History, Section, Tool, useCheckNow } from "@/components/domains/section"
@@ -77,6 +78,7 @@ export function OwnershipSection({ view }: { view: DomainView }) {
         )}
       </p>
       <ConnectTool key={scope} id={view.id} scope={scope} />
+      {view.cloudflare ? <CloudflareRecords view={view} /> : null}
       <Tool
         plain
         icon={RefreshCwIcon}

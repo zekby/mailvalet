@@ -1,7 +1,7 @@
 // What the panel reads and changes of agent inboxes and own domains, cached by TanStack Query beside queries.ts. A change that
 // answers a domain's view puts it in place of the cached one; the lists that show the domain are read again.
 import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { DomainProviderBody, DomainSendingBody, DomainView, InboxBody } from "../../../src/panel/types.ts"
+import type { DomainCloudflareBody, DomainProviderBody, DomainSendingBody, DomainView, InboxBody } from "../../../src/panel/types.ts"
 import { domainApi, inboxApi } from "./domain-api.ts"
 import { keys } from "./queries.ts"
 
@@ -39,12 +39,15 @@ export function useRemoveInbox() {
   return useMutation({ mutationFn: inboxApi.remove, onSuccess: () => client.invalidateQueries() })
 }
 
-/** After a change to a domain: its new view in place of the cached one (preserving apexConflict while refetching when the answer omitted it), then the lists. */
+/**
+ * After a change to a domain: its new view in place of the cached one (keeping what DNS told of it, apexConflict and cloudflare,
+ * while refetching when the answer left them out), then the lists.
+ */
 function useSettle() {
   const client = useQueryClient()
   return (id: string, view?: DomainView, refresh = false) => {
     if (view) {
-      client.setQueryData<DomainView>(domainKeys.one(id), (was) => (refresh && was ? { ...view, apexConflict: was.apexConflict } : view))
+      client.setQueryData<DomainView>(domainKeys.one(id), (was) => (refresh && was ? { ...view, apexConflict: was.apexConflict, cloudflare: was.cloudflare } : view))
     }
     if (!view || refresh) void client.invalidateQueries({ queryKey: domainKeys.one(id) })
     return Promise.all([domainKeys.list, keys.inboxes].map((queryKey) => client.invalidateQueries({ queryKey })))
@@ -68,6 +71,19 @@ export function useSetProvider() {
     gcTime: 0,
     mutationFn: ({ id, body }: { id: string; body: DomainProviderBody }) => domainApi.setProvider(id, body),
     onSuccess: (set, { id }) => settle(id, set.view),
+  })
+}
+
+/**
+ * A setup in the person's own Cloudflare. Its token is in this mutation's variables only while it runs: the caller resets it once
+ * the setup ends, and nothing keeps it after.
+ */
+export function useCloudflareSetup() {
+  const settle = useSettle()
+  return useMutation({
+    gcTime: 0,
+    mutationFn: ({ id, body }: { id: string; body: DomainCloudflareBody }) => domainApi.cloudflare(id, body),
+    onSuccess: (done, { id }) => settle(id, done.view, true),
   })
 }
 
