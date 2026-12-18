@@ -7,6 +7,7 @@ import { type DnsRecord, openCarrier, openProvider } from "./config.ts";
 import { type ApexConflict, apexConflictOf } from "./conflict.ts";
 import { type CarrierKind, DOMAINS_MAX, type DomainProvider, domainName, provisioningOn, sharedDomains, underShared } from "./names.ts";
 import { receivingHosts, recordsOf } from "./providers.ts";
+import type { ProviderHeld } from "./setup.ts";
 
 export type { DnsRecord } from "./config.ts";
 export type { ApexConflict } from "./conflict.ts";
@@ -103,11 +104,13 @@ export async function domainView(env: Pick<Env, "DB" | "TOKEN_KEY" | "PUBLIC_URL
 	};
 }
 
-/** Removes the domain and the agent inboxes on it, with their grants (cascade). Their folders and mail stay in the landing mailboxes. */
-export async function removeDomain(db: D1Database, userId: string, id: string): Promise<boolean> {
-	const [, removed] = await db.batch<{ id: string }>([
+/** Removes the domain and the agent inboxes on it, with their grants (cascade), returning any sealed provider settings it held. */
+export async function dropDomain(db: D1Database, userId: string, id: string): Promise<ProviderHeld | null> {
+	const [, removed] = await db.batch<ProviderHeld>([
 		db.prepare("DELETE FROM mailbox WHERE user_id = ?2 AND id IN (SELECT mailbox_id FROM inbox_binding WHERE domain_id = ?1)").bind(id, userId),
-		db.prepare("DELETE FROM inbox_domain WHERE id = ?1 AND user_id = ?2 RETURNING id").bind(id, userId),
+		db.prepare("DELETE FROM inbox_domain WHERE id = ?1 AND user_id = ?2 RETURNING id, config_enc AS sealed").bind(id, userId),
 	]);
-	return (removed?.results.length ?? 0) > 0;
+	return removed?.results[0] ?? null;
 }
+
+export const removeDomain = async (db: D1Database, userId: string, id: string): Promise<boolean> => (await dropDomain(db, userId, id)) !== null;

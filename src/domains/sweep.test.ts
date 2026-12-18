@@ -1,17 +1,23 @@
 // The daily pass over proven domains against a stand-in resolver: a proof gone for three days lapses its domain and the person is
 // told by mail with its name only; a domain checked lately is left for the next run; notices to one person are bounded.
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { deleteAccount } from "../auth/account.ts";
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { RECORD, type RecordType } from "../core/dns.ts";
+import { sweep } from "../guards/sweep.ts";
 import type { Mail } from "../mail/send.ts";
 import { addUser, createD1, type Shim } from "../testing/d1.ts";
 import { testEnv } from "../testing/mcp.ts";
+import { RESEND_TEST_KEY, type ResendFake, resendFake } from "../testing/resend.ts";
+import { setProvider } from "./setup.ts";
+import { addDomain } from "./store.ts";
 import { recheckDomains } from "./sweep.ts";
 
 const NOW = 1_800_000_000;
 let db: Shim;
 let env: Env;
 let dns: Map<string, string[]>;
+let resend: ResendFake;
 let sent: Mail[];
 const send = async (mail: Mail): Promise<void> => {
 	sent.push(mail);
@@ -31,9 +37,12 @@ beforeEach(() => {
 	addUser(db, "u1");
 	env = testEnv(db);
 	dns = new Map();
+	resend = resendFake();
 	sent = [];
-	globalThis.fetch = (async (input: RequestInfo | URL) => {
-		const url = new URL(input instanceof Request ? input.url : String(input));
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+		if (url.host !== "cloudflare-dns.com") return resend.handle(request) ?? new Response(null, { status: 404 });
 		const type = url.searchParams.get("type") as RecordType;
 		const data = dns.get(`${type} ${url.searchParams.get("name")}`);
 		return Response.json({ Status: data ? 0 : 3, Answer: (data ?? []).map((one) => ({ type: RECORD[type], data: one })) });
@@ -83,4 +92,21 @@ test("one person is told of at most three lapsed domains an hour, and a pass wit
 	proven("d6", "gone6.example.com", "u1", null, NOW - 4 * DAY_SECONDS);
 	expect(await recheckDomains(env, NOW + DAY_SECONDS, null)).toEqual({ checked: 1, lapsed: 1 });
 	expect(sent.length).toBe(3);
+});
+
+test("sweeping an expired pending domain and deleting an account both drop their Resend webhooks", async () => {
+	const expired = await addDomain(env, "u1", "expired.example.com", NOW);
+	if (!("id" in expired)) throw new Error(expired.said);
+	await setProvider(env, "u1", expired.id, { provider: "resend", key: RESEND_TEST_KEY }, NOW);
+	expect(resend.hooks.size).toBe(1);
+	await sweep(env.DB, NOW + 40 * DAY_SECONDS, env);
+	expect(resend.hooks.size).toBe(0);
+
+	const owned = await addDomain(env, "u1", "owned.example.com", NOW);
+	if (!("id" in owned)) throw new Error(owned.said);
+	await setProvider(env, "u1", owned.id, { provider: "resend", key: RESEND_TEST_KEY }, NOW);
+	expect(resend.hooks.size).toBe(1);
+	await deleteAccount(env, "u1", "u1@example.com");
+	expect(resend.hooks.size).toBe(0);
+	expect(db.sqlite.prepare("SELECT count(*) AS n FROM inbox_domain").get()).toEqual({ n: 0 });
 });

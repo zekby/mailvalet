@@ -6,8 +6,8 @@ import * as z from "zod";
 import { nowSeconds } from "../../core/env.ts";
 import { checkDomain } from "../../domains/check.ts";
 import { CARRIERS, DOMAINS_MAX, provisioningOn, providersOn, SHARED_INBOXES_MAX, SHARED_RECIPIENTS_A_DAY, sharedDomains } from "../../domains/names.ts";
-import { ownedDomain, releaseProvider } from "../../domains/setup.ts";
-import { addDomain, domainsOf, domainView, removeDomain } from "../../domains/store.ts";
+import { releaseProvider } from "../../domains/setup.ts";
+import { addDomain, domainsOf, domainView, dropDomain } from "../../domains/store.ts";
 import { sweepAgents } from "../../grants/store.ts";
 import { mayTry } from "../../guards/attempts.ts";
 import type { Domains } from "../types.ts";
@@ -53,9 +53,9 @@ export const domainRoutes = new Hono<PanelEnv>()
 	})
 	.delete("/domains/:id", async (c) => {
 		const user = c.get("user");
-		const row = await ownedDomain(c.env.DB, user.id, c.req.param("id"));
-		if (!row || !(await removeDomain(c.env.DB, user.id, row.id))) return c.json(NOT_FOUND, 404);
-		await releaseProvider(c.env, row);
+		const removed = await dropDomain(c.env.DB, user.id, c.req.param("id"));
+		if (!removed) return c.json(NOT_FOUND, 404);
+		await releaseProvider(c.env, removed);
 		await sweepAgents(c.env.DB, user.id, nowSeconds());
 		return c.body(null, 204);
 	});

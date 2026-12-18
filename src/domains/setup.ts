@@ -26,7 +26,8 @@ export type ProviderSetError = "not_found" | "provider_off" | ProviderFault;
 /** `secret`: a relay's new secret, shown this once. */
 export type ProviderSet = { secret: string | null } | { error: ProviderSetError; said: string };
 
-type Owned = { id: string; name: string; provider: DomainProvider; carrier: CarrierKind; sealed: string | null };
+export type ProviderHeld = { id: string; sealed: string | null };
+type Owned = ProviderHeld & { name: string; provider: DomainProvider; carrier: CarrierKind };
 
 export async function ownedDomain(db: D1Database, userId: string, id: string): Promise<Owned | null> {
 	return db.prepare("SELECT id, name, provider, carrier, config_enc AS sealed FROM inbox_domain WHERE id = ?1 AND user_id = ?2").bind(id, userId).first<Owned>();
@@ -43,11 +44,13 @@ async function configOf(env: Pick<Env, "PUBLIC_URL">, row: Owned, body: Provider
 	return { kind: "resend", key: body.key, domainId: domain.id, webhookId: hook.id, webhookSecret: hook.secret, records: domain.records };
 }
 
+const dropResendHook = (key: string, webhookId: string): Promise<void> => dropHook(key, webhookId).catch((error: unknown) => logFailure("resend_hook_left", error));
+
 /** Takes out what a provider left in the person's own account: a Resend webhook. Best effort: the domain changes all the same. */
-export async function releaseProvider(env: Pick<Env, "TOKEN_KEY">, row: Owned): Promise<void> {
+export async function releaseProvider(env: Pick<Env, "TOKEN_KEY">, row: ProviderHeld): Promise<void> {
 	const old = await openProvider(env, row.id, row.sealed);
 	if (old?.kind !== "resend") return;
-	await dropHook(old.key, old.webhookId).catch((error: unknown) => logFailure("resend_hook_left", error));
+	await dropResendHook(old.key, old.webhookId);
 }
 
 export async function setProvider(env: Env, userId: string, id: string, body: ProviderBody, now: number): Promise<ProviderSet> {
@@ -62,12 +65,16 @@ export async function setProvider(env: Env, userId: string, id: string, body: Pr
 		throw error;
 	}
 	const sealed = config ? await sealProvider(env, row.id, config) : null;
-	await env.DB.prepare(
+	const saved = await env.DB.prepare(
 		`UPDATE inbox_domain SET provider = ?3, config_enc = ?4, receiving = 'unchecked', revision = ?5,
-		 sending = CASE WHEN sending = 'suspended' THEN 'suspended' WHEN carrier = 'cloudflare' THEN 'off' ELSE sending END WHERE id = ?1 AND user_id = ?2`,
+		 sending = CASE WHEN sending = 'suspended' THEN 'suspended' WHEN carrier = 'cloudflare' THEN 'off' ELSE sending END WHERE id = ?1 AND user_id = ?2 RETURNING id`,
 	)
 		.bind(id, userId, body.provider, sealed, randomId(REVISION_BYTES))
-		.run();
+		.first();
+	if (!saved) {
+		if (config?.kind === "resend") await dropResendHook(config.key, config.webhookId);
+		return { error: "not_found", said: "That is no longer here." };
+	}
 	await releaseProvider(env, row);
 	await record(env.DB, id, "provider", body.provider, now);
 	return { secret: config?.kind === "relay" ? config.secret : null };

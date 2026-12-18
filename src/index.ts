@@ -83,7 +83,7 @@ export const handlers = {
 	scheduled: async (event, env) => {
 		if (notSetUp(env).length > 0) return;
 		if (event.cron === SWEEP_CRON) {
-			await sweep(env.DB, nowSeconds()).catch((error: unknown) => logFailure("sweep_failed", error));
+			await sweep(env.DB, nowSeconds(), env).catch((error: unknown) => logFailure("sweep_failed", error));
 			// Proven domains checked again in DNS, so a proof taken away lapses even when nobody opens the panel.
 			await recheckDomains(env, nowSeconds()).catch((error: unknown) => logFailure("domain_recheck_failed", error));
 			// The bot's webhook and profile, set again each day: a copy that moved or a profile changed in BotFather comes back.

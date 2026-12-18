@@ -1,5 +1,6 @@
 // The person's own switches: pause every agent, and delete everything of theirs.
 import type { Env } from "../core/env.ts";
+import { type ProviderHeld, releaseProvider } from "../domains/setup.ts";
 import { forgetSignIn } from "../mailboxes/oauth/tokens.ts";
 import type { Removed } from "../mailboxes/store.ts";
 
@@ -46,10 +47,12 @@ export async function unlinkProvider(db: D1Database, userId: string, provider: s
 export async function deleteAccount(env: Env, userId: string, email: string): Promise<void> {
 	const db = env.DB;
 	const { results: signedIn } = await db.prepare("SELECT id, auth, username, secret_enc AS secretEnc FROM mailbox WHERE user_id = ?1 AND auth <> 'password'").bind(userId).all<Removed>();
-	await db.batch([
+	const [, , domains] = await db.batch<ProviderHeld>([
 		db.prepare("DELETE FROM usage_day WHERE user_id = ?1").bind(userId),
 		db.prepare("DELETE FROM attempt WHERE key LIKE ?1 OR key = ?2").bind(`%:${userId}`, `code:${email}`),
+		db.prepare("DELETE FROM inbox_domain WHERE user_id = ?1 RETURNING id, config_enc AS sealed").bind(userId),
 		db.prepare(`DELETE FROM "user" WHERE id = ?1`).bind(userId),
 	]);
 	for (const box of signedIn) await forgetSignIn(env, box);
+	for (const domain of domains?.results ?? []) if (domain.sealed) await releaseProvider(env, domain);
 }
