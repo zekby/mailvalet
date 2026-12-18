@@ -74,10 +74,14 @@ test("a check asks Resend to verify a domain it has not verified, and turns a Re
 });
 
 test("a provider and a carrier on the same Resend domain ask Resend once, and keep the records it asks for now", async () => {
+	const storedPurposes = async () => {
+		const sealed = (db.sqlite.prepare("SELECT config_enc AS sealed FROM inbox_domain WHERE id = ?1").get(id) as { sealed: string }).sealed;
+		const config = await openProvider(env, id, sealed);
+		return config?.kind === "resend" ? config.records.map((one) => one.purpose) : null;
+	};
 	await setProvider(env, USER, id, { provider: "resend", key: RESEND_TEST_KEY }, NOW);
 	expect(await setSending(env, USER, id, { kind: "resend" }, NOW)).toEqual({ ready: true });
-	const sealed = (db.sqlite.prepare("SELECT config_enc AS sealed FROM inbox_domain WHERE id = ?1").get(id) as { sealed: string }).sealed;
-	expect((await openProvider(env, id, sealed))?.records.map((one) => one.purpose)).toEqual(["receiving"]);
+	expect(await storedPurposes()).toEqual(["receiving"]);
 	const purposes = async () => (await domainView(env, USER, id))?.records.map((one) => one.purpose);
 	expect(await purposes()).toEqual(["ownership", "receiving", "sending", "sending", "sending"]);
 	dns.set(`MX ${NAME}`, [`10 ${RESEND_MX}.`]);
@@ -85,8 +89,7 @@ test("a provider and a carrier on the same Resend domain ask Resend once, and ke
 	resend.seen = [];
 	expect((await checkDomain(env, USER, id, NOW))?.view).toMatchObject({ receiving: "ready", sending: "ready" });
 	expect([asked("GET /domains/rd1"), asked(VERIFY)]).toEqual([1, 1]);
-	const resealed = (db.sqlite.prepare("SELECT config_enc AS sealed FROM inbox_domain WHERE id = ?1").get(id) as { sealed: string }).sealed;
-	expect((await openProvider(env, id, resealed))?.records.map((one) => one.purpose)).toEqual(["receiving", "sending", "sending", "sending"]);
+	expect(await storedPurposes()).toEqual(["receiving", "sending", "sending", "sending"]);
 	expect(await purposes()).toEqual(["ownership", "receiving", "sending", "sending", "sending"]);
 });
 
