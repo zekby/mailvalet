@@ -20,9 +20,14 @@ export type PageProps = {
 	noindex?: boolean;
 	/** "bare": a centered page with no links around it (sign-in, agent access, errors). */
 	frame?: "site" | "bare";
+	/** Structured data for search engines, as a JSON-LD block: data, never run, so the CSP lets it be. */
+	data?: Record<string, unknown>;
 };
 
-function Head(props: Pick<PageProps, "title" | "path" | "description" | "noindex">) {
+/** JSON in a script element: `<` as its escape, so no text in it can close the element. */
+const jsonLd = (data: Record<string, unknown>): string => `<script type="application/ld+json">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`;
+
+function Head(props: Pick<PageProps, "title" | "path" | "description" | "noindex" | "data">) {
 	const home = props.path === "/";
 	const title = home ? props.title : `${props.title} · Mailvalet`;
 	const description = props.description ?? DESCRIPTION;
@@ -52,6 +57,7 @@ function Head(props: Pick<PageProps, "title" | "path" | "description" | "noindex
 			<link rel="stylesheet" href="/app.css" />
 			<script src="/site.js"></script>
 			{home ? <script type="module" src="/examples.js"></script> : null}
+			{props.data ? raw(jsonLd(props.data)) : null}
 		</head>
 	);
 }
@@ -144,7 +150,7 @@ export function Page(props: PageProps) {
 		<>
 			{raw("<!doctype html>")}
 			<html lang="en">
-				<Head title={props.title} path={props.path} description={props.description} noindex={props.noindex} />
+				<Head title={props.title} path={props.path} description={props.description} noindex={props.noindex} data={props.data} />
 				<body class="flex min-h-dvh flex-col">
 					<a href="#main" class="skip btn btn-primary">Skip to content</a>
 					<Bar path={props.path} frame={props.frame} />

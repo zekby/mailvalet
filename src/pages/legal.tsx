@@ -65,7 +65,17 @@ export function Privacy(props: { env: Env }) {
 				</p>
 
 				<h2>Cookies</h2>
-				<p>One cookie keeps you signed in. There is no analytics, no advertising, and no script from any other site.</p>
+				<p>One cookie keeps you signed in. The pages run no analytics, no advertising, and no script from any other site.</p>
+				{props.env.METRICS ? (
+					<>
+						<h2>Counts we keep</h2>
+						<p>
+							Our server adds to a few totals as things happen: an agent registered, by the kind of app it says it is; an account made, by how you signed in; a
+							mailbox connected, by its kind; an access level given; a tool called, by name and how it ended. A total names none of these: you, your account, an
+							agent, a mailbox, an address, an id, your IP address or any mail. They are kept in Cloudflare Analytics Engine.
+						</p>
+					</>
+				) : null}
 
 				<h2>Who else is involved</h2>
 				<ul>

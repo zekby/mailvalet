@@ -1,7 +1,10 @@
 import type { Env } from "../core/env.ts";
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { Gallery } from "./home/gallery.tsx";
+import { Inboxes } from "./home/inboxes.tsx";
+import { Providers } from "./home/providers.tsx";
 import { Questions } from "./home/questions.tsx";
+import { Shield } from "./home/shield.tsx";
 import { Code, DeployButton, Icon, Invitation, StartButton } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
 import { dailyCalls } from "../guards/quota.ts";
@@ -120,16 +123,30 @@ function Steps({ address }: { address: string }) {
 	);
 }
 
+const DESCRIPTION = "Open-source MCP server for your own mailbox. Limit what AI agents can read, draft, and send, approve replies first, or self-host on Cloudflare.";
+
+/** The start page's structured data: what Mailvalet is, at this copy's address. */
+export const softwareData = (env: Pick<Env, "PUBLIC_URL">) => ({
+	"@context": "https://schema.org",
+	"@type": "SoftwareApplication",
+	name: "Mailvalet",
+	description: DESCRIPTION,
+	url: env.PUBLIC_URL,
+	applicationCategory: "DeveloperApplication",
+	operatingSystem: "Web",
+	isAccessibleForFree: true,
+	offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+});
+
 export function Home({ env }: { env: Env }) {
 	return (
-		<Page
-			title="Mailvalet | Email for AI agents on your terms"
-			description="Open-source MCP server for your own mailbox. Limit what AI agents can read, draft, and send, approve replies first, or self-host on Cloudflare."
-			path="/"
-		>
+		<Page title="Mailvalet | Email for AI agents on your terms" description={DESCRIPTION} path="/" data={softwareData(env)}>
 			<Hero />
 			<Gallery />
 			<Permissions />
+			<Shield />
+			<Providers />
+			<Inboxes env={env} />
 			<SelfHost />
 			<Steps address={`${env.PUBLIC_URL}/mcp`} />
 			<div class="wrap">

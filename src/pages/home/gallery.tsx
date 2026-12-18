@@ -1,3 +1,4 @@
+import { ASK_DAYS } from "../../asks/store.ts";
 import { Icon } from "../ui/bits.tsx";
 import { LEVEL_TEXT } from "../ui/site.ts";
 import { EXAMPLES, type Example } from "./examples.ts";
@@ -50,6 +51,18 @@ function Actions() {
 	);
 }
 
+/** What Ask first looks like to the person: the draft waits, read fresh from the mailbox, for their yes. */
+function AskNote() {
+	return (
+		<p class="ask-note body-6" data-ask hidden={first.level !== "ask"}>
+			<Icon class="icon-[ph--hourglass-medium] size-4.5" />
+			<span>
+				Waiting for your yes in the panel. Nothing leaves the mailbox until you approve, and a send nobody answers ends after {ASK_DAYS} days.
+			</span>
+		</p>
+	);
+}
+
 function ExamplePanel() {
 	const src = `/agents/${first.mark}.svg`;
 	return (
@@ -84,6 +97,7 @@ function ExamplePanel() {
 					<strong class="body-1" data-field="subject">{first.subject}</strong>
 					<p class="body-6 mt-2 whitespace-pre-line" data-field="body">{first.body}</p>
 				</div>
+				<AskNote />
 				<Actions />
 			</div>
 		</div>

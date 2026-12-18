@@ -5,6 +5,7 @@
 @import "./article.css";
 @import "./landing.css";
 @import "./gallery.css";
+@import "./showcase.css";
 /* Phosphor icons as CSS masks: `icon-[ph--envelope-simple]` draws in the text color, with no script and nothing remote. */
 @plugin "./icons.ts";
 @source "../src";

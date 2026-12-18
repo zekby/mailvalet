@@ -1,5 +1,6 @@
 // The person's answer on /consent (src/pages/consent.tsx), during an agent's MCP sign-in: better-auth's consent and the agent's grants.
 import type { Env } from "../core/env.ts";
+import { count } from "../core/metrics.ts";
 import { endEmptySignIn, type Grant, grantedMailboxes, setGrants } from "./store.ts";
 
 /** better-auth's oauth2Consent for the request being answered; `url` is where the agent's browser goes next. */
@@ -11,7 +12,7 @@ export type Consent = (accept: boolean) => Promise<{ url: string }>;
  * error leaves the grants as they were; only a redirect that carries an authorization code lands the grants. When none landed
  * (the mailbox was removed meanwhile), setGrants' batch has ended the sign-in and the agent hears a no.
  */
-export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GATE_DOMAINS" | "MAIL_OUT">, userId: string, clientId: string, grants: Grant[] | null, consent: Consent, now: number): Promise<string> {
+export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GATE_DOMAINS" | "MAIL_OUT" | "METRICS">, userId: string, clientId: string, grants: Grant[] | null, consent: Consent, now: number): Promise<string> {
 	const db = env.DB;
 	if (grants === null) return (await consent(false)).url;
 	if (grants.length === 0) {
@@ -27,6 +28,9 @@ export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GAT
 		return yes.url;
 	}
 	await setGrants(db, userId, clientId, grants, now);
-	if ((await grantedMailboxes(env, userId, clientId, now)).length > 0) return yes.url;
+	if ((await grantedMailboxes(env, userId, clientId, now)).length > 0) {
+		for (const grant of grants) count(env, { event: "grant_set", level: grant.level, agent: "oauth" });
+		return yes.url;
+	}
 	return (await consent(false)).url;
 }

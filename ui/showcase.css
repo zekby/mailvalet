@@ -1,0 +1,46 @@
+/* The start page's sections after the gallery: the shield before and after, the provider table, agent inboxes, and Ask first's note. */
+@layer components {
+	.shield, .providers { padding-bottom: 96px; }
+	.shield-taken { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; color: var(--muted-foreground); }
+	.shield-taken li { display: inline-flex; align-items: center; gap: 8px; }
+	.shield-taken .icon { color: var(--success); }
+	.shield-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 32px; border: 1px solid var(--border); border-radius: 24px; overflow: hidden; background: var(--card); box-shadow: 0 16px 32px -24px #10265224; }
+	.shield-pair figure { display: flex; flex-direction: column; gap: 12px; padding: 32px 40px; min-width: 0; }
+	.shield-pair figure + figure { background: var(--paper); outline: 1px dashed color-mix(in srgb, var(--primary) 30%, transparent); }
+	.shield-pair figcaption { color: var(--muted-foreground); }
+	.shield-pair pre { flex: 1; margin: 0; padding: 16px 20px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); font-size: 0.8125rem; line-height: 1.5rem; color: var(--letter); white-space: pre-wrap; overflow-wrap: anywhere; }
+	.shield-limit { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; max-width: 48rem; color: var(--muted-foreground); }
+	.shield-limit .icon { flex: none; margin-top: 2px; color: var(--warning); }
+
+	.providers-lead { max-width: 40rem; margin-top: 12px; color: var(--muted-foreground); }
+	.providers-table { margin-top: 32px; overflow-x: auto; border: 1px solid var(--border); border-radius: 24px; background: var(--card); }
+	.providers-table table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5rem; }
+	.providers-table :is(th, td) { padding: 14px 24px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
+	.providers-table thead th { border-top: 0; background: var(--paper); font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
+	.providers-table tbody th { font-weight: 600; white-space: nowrap; }
+	.providers-table tbody th .icon { margin-right: 8px; vertical-align: -3px; }
+	.providers-table td { color: var(--letter); }
+	.providers-table [data-support="yes"] .icon { color: var(--success); }
+	.providers-table [data-support="some"] .icon { color: var(--warning); }
+	.providers-table [data-support="no"] .icon { color: var(--destructive); }
+
+	.inboxes { padding-bottom: 96px; }
+	.inboxes ul { margin-top: 36px; }
+
+	.ask-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--seal); color: var(--primary); }
+	.ask-note .icon { flex: none; margin-top: 2px; }
+
+	@media (width < 64rem) {
+		.shield-pair figure { padding: 24px; }
+		.providers-table :is(th, td) { padding: 12px 16px; }
+	}
+	@media (width < 48rem) {
+		.shield, .providers, .inboxes { padding-bottom: 48px; }
+		.shield-pair { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
+		.shield-pair pre { font-size: 0.75rem; line-height: 1.25rem; padding: 12px; }
+		.providers-table { border-radius: 16px; }
+		.providers-table table { font-size: 0.875rem; line-height: 1.25rem; }
+		.providers-table tbody th { white-space: normal; }
+		.inboxes ul { margin-top: 24px; }
+	}
+}

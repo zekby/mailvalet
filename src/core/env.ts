@@ -46,6 +46,8 @@ export type Env = {
 	SENTRY_DSN?: string;
 	/** The deployed version (wrangler.jsonc `version_metadata`), named in each report. */
 	CF_VERSION_METADATA?: WorkerVersionMetadata;
+	/** Anonymous usage counts (src/core/metrics.ts). Bound only by the hosted service's deploy (scripts/hosted.ts); unbound: nothing is counted. */
+	METRICS?: AnalyticsEngineDataset;
 	/** Per IP address (wrangler.jsonc `ratelimits`): sign-in posts, and agents registering themselves. */
 	SIGN_IN_LIMIT: RateLimit;
 	REGISTER_LIMIT: RateLimit;

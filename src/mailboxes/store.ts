@@ -2,6 +2,7 @@
 // through `mailbox_seen`. What each agent may do with them: src/grants/.
 import { open, randomId, seal, tokenKey } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
+import { count } from "../core/metrics.ts";
 import { carrierOf } from "../gate/carrier.ts";
 import { gateKey } from "../gate/stamp.ts";
 import { gateView } from "../gate/view.ts";
@@ -128,6 +129,7 @@ export async function saveMailbox(env: Env, box: NewMailbox, place: Place, now: 
 	)
 		.bind(id, box.userId, box.address, box.name, sessionUrl, jmap?.apiUrl ?? "", jmap?.downloadUrl ?? "", jmap?.accountId ?? "", box.username, secretEnc, now, known ? 1 : 0, MAILBOXES_MAX, place.kind, place.kind === "imap" ? smtpUrl(place.smtp) : null, box.auth ?? "password", randomId(ID_BYTES))
 		.first<string>("id");
+	if (saved && !known) count(env, { event: "mailbox_connected", protocol: place.kind, auth: box.auth ?? "password" });
 	return saved ? { id: saved } : { error: "too_many" };
 }
 
