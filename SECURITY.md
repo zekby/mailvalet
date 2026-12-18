@@ -15,6 +15,7 @@ Say what is affected and how to reproduce it. You get an answer within a few day
 - An agent sends only drafts it wrote itself, and under `ask` only after the person's yes (`src/tools/send.ts`, `src/asks/`).
 - Mail text given to an agent has hidden HTML and invisible characters removed and is fenced as data (`src/text/`).
 - No mail is stored. The activity record holds ids and counts, never a subject, an address or a body (`src/mcp/activity.ts`).
+- A Cloudflare API token given to set up a domain is sent only to `https://api.cloudflare.com`, within that one request, and never stored: not in D1, a log, an error report, an answer or the browser's storage (`src/domains/cloudflare-setup.ts`). Every read and check runs before the first write; it changes only records it marked, and an active catch-all only after the person confirms. Delete the token afterwards; the panel links to it.
 - An agent key is stored as a SHA-256 hash (`src/auth/agent-keys.ts`).
 - Managing grants and issuing agent credentials are separate permissions. Enabling key issuance can give the manager indirect access to mail and sign-in codes. Removing a manager leaves issued agent keys active. Rotate those keys in the panel to revoke them.
 - A copy's address is `PUBLIC_URL`, set by whoever deploys it and never read from a request. A copy without it, `TOKEN_KEY` or `AUTH_SECRET` answers 503 and nothing else (`src/core/setup.ts`). The keys are Worker secrets, never rows in D1.

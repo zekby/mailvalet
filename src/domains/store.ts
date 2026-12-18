@@ -4,13 +4,13 @@
 import { randomId } from "../core/crypto.ts";
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { type DnsRecord, openCarrier, openProvider } from "./config.ts";
-import { type ApexConflict, apexConflictOf } from "./conflict.ts";
+import { type ApexConflict, apexConflictOf, type CloudflareFit, cloudflareFitOf } from "./conflict.ts";
 import { type CarrierKind, DOMAINS_MAX, type DomainProvider, domainName, provisioningOn, sharedDomains, underShared } from "./names.ts";
 import { receivingHosts, recordsOf } from "./providers.ts";
 import type { ProviderHeld } from "./setup.ts";
 
 export type { DnsRecord } from "./config.ts";
-export type { ApexConflict } from "./conflict.ts";
+export type { ApexConflict, CloudflareFit } from "./conflict.ts";
 
 const ID_BYTES = 12;
 const TOKEN_BYTES = 18;
@@ -44,9 +44,17 @@ export type DomainRow = {
 export type DomainCheck = { kind: string; outcome: string; at: number };
 /**
  * One domain, the records it needs, until when its claim waits, and its newest checks. `endpoint`: where a `relay` domain's relay
- * posts. `apexConflict`: the domain's mail already goes elsewhere (src/domains/conflict.ts), told on adding and on reading one.
+ * posts. Told on adding and on reading one (src/domains/conflict.ts): `apexConflict`, the domain's mail already goes elsewhere;
+ * `cloudflare`, its DNS is on Cloudflare, and whether the relay can be set up there in one go.
  */
-export type DomainView = DomainRow & { records: DnsRecord[]; claimEndsAt: number | null; checks: DomainCheck[]; endpoint: string | null; apexConflict: ApexConflict | null };
+export type DomainView = DomainRow & {
+	records: DnsRecord[];
+	claimEndsAt: number | null;
+	checks: DomainCheck[];
+	endpoint: string | null;
+	apexConflict: ApexConflict | null;
+	cloudflare: CloudflareFit | null;
+};
 
 const ROW = `SELECT d.id, d.name, d.provider, d.carrier, d.ownership, d.receiving, d.sending, d.verified_at AS verifiedAt, d.checked_at AS checkedAt, d.created_at AS createdAt,
 	(SELECT count(*) FROM inbox_binding b WHERE b.domain_id = d.id) AS inboxes FROM inbox_domain d`;
@@ -85,7 +93,7 @@ export async function domainsOf(db: D1Database, userId: string): Promise<DomainR
 
 type Sealed = { config: string | null; carrierSealed: string | null };
 
-/** One of the person's domains as the panel shows it. `conflict`: also ask DNS whether its mail already goes elsewhere. */
+/** One of the person's domains as the panel shows it. `conflict`: also ask DNS whether its mail already goes elsewhere, and where its DNS is. */
 export async function domainView(env: Pick<Env, "DB" | "TOKEN_KEY" | "PUBLIC_URL" | "INBOX_MX">, userId: string, id: string, conflict = false): Promise<DomainView | null> {
 	const db = env.DB;
 	const row = await db.prepare(`${ROW} WHERE d.id = ?1 AND d.user_id = ?2`).bind(id, userId).first<DomainRow>();
@@ -101,6 +109,7 @@ export async function domainView(env: Pick<Env, "DB" | "TOKEN_KEY" | "PUBLIC_URL
 		checks,
 		endpoint: row.provider === "relay" ? relayEndpoint(env, id) : null,
 		apexConflict: conflict ? await apexConflictOf(row.name, receivingHosts(env, row.provider, config)) : null,
+		cloudflare: conflict ? await cloudflareFitOf(row.name) : null,
 	};
 }
 

@@ -14,6 +14,8 @@ const RESEND_SENDING = (name: string): DnsRecord[] => [
 ]
 /** Made-up domains whose mail already goes elsewhere, by the hosts their MX names. */
 export const MX_ELSEWHERE: Record<string, string[]> = { "northwind.studio": ["in1-smtp.messagingengine.com", "in2-smtp.messagingengine.com"], "rivers.family": ["aspmx.l.google.com", "alt1.aspmx.l.google.com"] }
+/** Made-up registrable domains whose DNS is on Cloudflare: harbor.dev fits the relay at its apex, rivers.family's mail goes elsewhere. */
+export const ON_CLOUDFLARE = ["harbor.dev", "rivers.family"]
 export const LIMITS: Domains["limits"] = { domains: 10, sharedInboxes: 5, sharedRecipientsADay: 20 }
 
 export type Mock = Omit<DomainRow, "inboxes"> & { token: string; checks: DomainCheck[]; tries: number }

@@ -32,7 +32,8 @@
 	// Names the deployed version in error reports (src/core/logs.ts).
 	"version_metadata": { "binding": "CF_VERSION_METADATA" },
 	// The stylesheet, fonts and public pages in public/ are built, not committed (bun run build:ui, bun run build:pages). The panel app in public/_panel too (web/, bun run build:web).
-	"build": { "command": "bun run build:ui && bun run build:pages", "watch_dir": ["src", "ui"] },
+	// So is the relay Worker a person's own Cloudflare gets from "Set up with Cloudflare" (bun run build:relay).
+	"build": { "command": "bun run build:relay && bun run build:ui && bun run build:pages", "watch_dir": ["src", "ui", "deploy/cloudflare-email-relay/src"] },
 	// What a copy is told about itself (src/core/env-keys.ts says each, /docs#settings lists them). PUBLIC_URL is its https address
 	// with nothing after the host; while it is empty the build stops and the Worker answers 503 (src/core/setup.ts). OPERATOR is who
 	// runs it, named on /privacy and /terms. More vars may be added: SENTRY_DSN, TRUSTED_AUTHSERV_IDS, PDF_TEXT, DAILY_CALLS,

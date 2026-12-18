@@ -36,8 +36,8 @@ export function InboxesSection() {
 						<tr>
 							<td>Your Cloudflare</td>
 							<td>
-								Free Email Routing on your own Cloudflare account and a small relay Worker you deploy in one click. Each post is signed with the domain's
-								secret, shown once.
+								Free Email Routing on your own Cloudflare account and a small relay Worker of the domain's own, set up in one go with a one-time
+								Cloudflare token (used once, never kept) or deployed by hand. Each post is signed with the domain's secret.
 							</td>
 						</tr>
 						<tr>

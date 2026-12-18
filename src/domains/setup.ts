@@ -8,11 +8,12 @@ import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { logFailure } from "../core/logs.ts";
 import { openProvider, type ProviderConfig, RESEND_KEY, sealProvider } from "./config.ts";
-import { type CarrierKind, type DomainProvider, providersOn } from "./names.ts";
+import { type CarrierKind, type ChosenProvider, type DomainProvider, providersOn } from "./names.ts";
 import { record, REVISION_BYTES } from "./operations.ts";
 import { dropHook, ProviderError, type ProviderFault, resendDomain, resendHook } from "./resend.ts";
 
-const SECRET_BYTES = 32;
+/** A relay secret's random bytes. */
+export const SECRET_BYTES = 32;
 
 export const PROVIDER_BODY = z.discriminatedUnion("provider", [
 	z.object({ provider: z.literal("cloudflare") }),
@@ -27,7 +28,7 @@ export type ProviderSetError = "not_found" | "provider_off" | ProviderFault;
 export type ProviderSet = { secret: string | null } | { error: ProviderSetError; said: string };
 
 export type ProviderHeld = { id: string; sealed: string | null };
-type Owned = ProviderHeld & { name: string; provider: DomainProvider; carrier: CarrierKind };
+export type Owned = ProviderHeld & { name: string; provider: DomainProvider; carrier: CarrierKind };
 
 export async function ownedDomain(db: D1Database, userId: string, id: string): Promise<Owned | null> {
 	return db.prepare("SELECT id, name, provider, carrier, config_enc AS sealed FROM inbox_domain WHERE id = ?1 AND user_id = ?2").bind(id, userId).first<Owned>();
@@ -64,18 +65,27 @@ export async function setProvider(env: Env, userId: string, id: string, body: Pr
 		if (error instanceof ProviderError) return { error: error.code, said: error.message };
 		throw error;
 	}
+	if (!(await storeProvider(env, userId, row, body.provider, config, now))) {
+		if (config?.kind === "resend") await dropResendHook(config.key, config.webhookId);
+		return { error: "not_found", said: "That is no longer here." };
+	}
+	return { secret: config?.kind === "relay" ? config.secret : null };
+}
+
+/**
+ * Keeps `provider` and its sealed settings for the row, resets receiving, and takes out what the old provider left in the
+ * person's account. False: the domain is no longer the person's.
+ */
+export async function storeProvider(env: Env, userId: string, row: Owned, provider: ChosenProvider, config: ProviderConfig | null, now: number): Promise<boolean> {
 	const sealed = config ? await sealProvider(env, row.id, config) : null;
 	const saved = await env.DB.prepare(
 		`UPDATE inbox_domain SET provider = ?3, config_enc = ?4, receiving = 'unchecked', revision = ?5,
 		 sending = CASE WHEN sending = 'suspended' THEN 'suspended' WHEN carrier = 'cloudflare' THEN 'off' ELSE sending END WHERE id = ?1 AND user_id = ?2 RETURNING id`,
 	)
-		.bind(id, userId, body.provider, sealed, randomId(REVISION_BYTES))
+		.bind(row.id, userId, provider, sealed, randomId(REVISION_BYTES))
 		.first();
-	if (!saved) {
-		if (config?.kind === "resend") await dropResendHook(config.key, config.webhookId);
-		return { error: "not_found", said: "That is no longer here." };
-	}
+	if (!saved) return false;
 	await releaseProvider(env, row);
-	await record(env.DB, id, "provider", body.provider, now);
-	return { secret: config?.kind === "relay" ? config.secret : null };
+	await record(env.DB, row.id, "provider", provider, now);
+	return true;
 }

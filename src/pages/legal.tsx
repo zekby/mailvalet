@@ -56,6 +56,7 @@ export function Privacy(props: { env: Env }) {
 						<strong>Your domains and agent inboxes:</strong> each domain's name, its proof token and states, how its mail comes in and goes out with the relay
 						secret, Resend key or SMTP login you gave (encrypted), and the outcome of each check as a code, kept 30 days. Each inbox's address, the mailbox it
 						lands in and who may write to it. A removed shared address only as a keyed hash, so it is never given again; a delivery claim, also a hash, two days.
+						A Cloudflare token you give to set up a domain is used for that one request and never kept.
 					</li>
 					<li>
 						<strong>Notices:</strong> which notice mails you turned off, and the address and secret of a notice webhook you add, encrypted.
@@ -106,6 +107,10 @@ export function Privacy(props: { env: Env }) {
 					<li>
 						<strong>Cloudflare Email Routing</strong>, or the Resend account or mail server you set for your domain, carries agent inbox mail. We keep only
 						each mail's id.
+					</li>
+					<li>
+						<strong>The Cloudflare API</strong> gets the token you give for a one-time domain setup, and on your own account the DNS records, relay Worker and
+						routing it sets. Nothing else.
 					</li>
 					<li>
 						<strong>Cloudflare DNS</strong> is asked where your mail server is, and for a sender's DKIM and DMARC keys when an agent inbox gets mail or a

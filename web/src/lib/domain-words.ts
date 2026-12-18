@@ -28,7 +28,7 @@ export type Choice = { label: string; says: string }
 
 export const PROVIDER: Record<DomainProvider, Choice> = {
   none: { label: "Not set", says: "Choose how its mail comes in." },
-  relay: { label: "Your Cloudflare", says: "Email Routing on your own Cloudflare account, and a small relay Worker you deploy in one click." },
+  relay: { label: "Your Cloudflare", says: "Email Routing on your own Cloudflare account, and a small relay Worker of its own, set up in one go." },
   resend: { label: "Your Resend", says: "Your Resend account takes the mail and hands it over with a signed webhook." },
   cloudflare: { label: "Same Cloudflare account", says: "For a domain whose DNS is on the Cloudflare account that runs this Mailvalet." },
   mta: { label: "This copy's mail server", says: "MX records point at the mail server this Mailvalet runs." },
@@ -111,6 +111,12 @@ const SENDING_EVENT = new Map([
   ["test_failed", "Test mail did not go out"],
 ])
 
+/** A setup in the person's own Cloudflare that went through; any other code is where it stopped. */
+const CLOUDFLARE_DONE = new Map([
+  ["relay", "Set up with Cloudflare"],
+  ["records", "Records written in Cloudflare"],
+])
+
 const isOutcome = (code: string): code is DomainOutcome => Object.hasOwn(OUTCOME, code)
 const isProvider = (code: string): code is DomainProvider => Object.hasOwn(PROVIDER, code)
 const isCarrier = (code: string): code is CarrierKind => Object.hasOwn(CARRIER, code)
@@ -124,6 +130,7 @@ const SENDING_TONE = new Map<string, Tone>([
 /** How one line of a domain's recent activity reads at a glance. */
 export function checkTone(check: DomainCheck): Tone {
   if (check.kind === "check") return isOutcome(check.outcome) ? OUTCOME[check.outcome].tone : "idle"
+  if (check.kind === "cloudflare") return CLOUDFLARE_DONE.has(check.outcome) ? "ok" : "bad"
   return check.kind === "sending" ? (SENDING_TONE.get(check.outcome) ?? "idle") : "idle"
 }
 
@@ -131,5 +138,6 @@ export function checkTone(check: DomainCheck): Tone {
 export function checkLine(check: DomainCheck): string {
   if (check.kind === "check") return isOutcome(check.outcome) ? OUTCOME[check.outcome].title : "Checked"
   if (check.kind === "provider") return `Mail comes in through ${isProvider(check.outcome) ? PROVIDER[check.outcome].label : "a new provider"}`
+  if (check.kind === "cloudflare") return CLOUDFLARE_DONE.get(check.outcome) ?? "Cloudflare setup stopped"
   return SENDING_EVENT.get(check.outcome) ?? `Sends through ${isCarrier(check.outcome) ? CARRIER[check.outcome].label : "a new carrier"}`
 }

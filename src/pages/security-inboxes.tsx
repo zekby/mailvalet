@@ -25,6 +25,11 @@ export function InboxesSecuritySection() {
 					AES-256-GCM to its domain and never shown again after setup.
 				</li>
 				<li>
+					A Cloudflare token you give to set up a domain goes only to api.cloudflare.com, in that one request, and is never kept: not in the database, a
+					log, an error report or your browser's storage. Every check runs before the first change, only records Mailvalet marked are changed, and a
+					catch-all already in use is replaced only when you say so. Delete the token after setup; the panel links to it.
+				</li>
+				<li>
 					On a shared domain an inbox answers only the verified sender of the mail it answers, one recipient a mail and {SHARED_RECIPIENTS_A_DAY} a day, and a
 					person holds at most {SHARED_INBOXES_MAX}. An address once removed is never given to anyone again.
 				</li>

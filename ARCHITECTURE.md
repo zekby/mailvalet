@@ -31,7 +31,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/events/` | MCP Events: polled `received.ts`, webhooks (`hooks.ts`, `watch.ts`). |
 | `src/gate/` | Agent inboxes (`README.md`): doors in, carriers out. |
 | `src/domains/` | Own (proven in DNS) and shared inbox domains, their providers and carriers (`README.md`). |
-| `deploy/cloudflare-email-relay/` | A person's own relay Worker for a `relay` domain. |
+| `deploy/cloudflare-email-relay/` | A person's own relay Worker; built into `src/domains/relay-script.gen.ts` (`scripts/relay.ts`) for one-click setup. |
 | `src/telegram/`, `src/notifications/` | Telegram (`README.md`); mail and webhook notices. |
 | `src/files/` | `get_attachment` readers, loaded on use: PDF (`unpdf`), image headers, invites (`ical.js`). |
 | `src/text/` | Cleaning, the fence, sign-in codes, draft Markdown. |
@@ -39,7 +39,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/pages/` | Static pages (`scripts/pages.ts`), sign-in, consent, `connect.ts` (mailbox sign-in callback). |
 | `src/server/` | Bun + SQLite server for Docker/VPS (`egress.ts`: public addresses only). |
 | `migrations/` | `0000_init.sql` (better-auth part: `bun run schema:auth`), then files that only add. |
-| `src/testing/` | In-memory D1, fakes (JMAP, token, Resend, files, gate), MCP client, GreenMail. |
+| `src/testing/` | In-memory D1, fakes (JMAP, token, Resend, Cloudflare, files, gate), MCP client, GreenMail. |
 
 ## Who is who
 
@@ -96,7 +96,7 @@ Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames;
 
 A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its fixed IMAP and SMTP hosts, the refresh token and client secret only to its token address (`places.ts`); refreshes compare and swap.
 
-A domain's relay secret only signs; its Resend key and SMTP password go only to Resend and the exact host typed (TLS), sealed to its id.
+A domain's relay secret only signs; its Resend key and SMTP password go only to Resend and the exact host typed (TLS), sealed to its id. A Cloudflare setup token goes only to `api.cloudflare.com` in its one request, never kept.
 
 ## What is kept
 
@@ -121,9 +121,9 @@ Calls are counted per person and globally (`quota.ts`), stopping past either lim
 
 ## Deploying
 
-`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. Each key of `Env` is a var, a secret or a binding in `src/core/env-keys.ts` (`/docs#settings`, `/llms.txt`); `src/core/env-parity.test.ts` holds `wrangler.jsonc`, `.dev.vars.example`, `createServerEnv` and the hosted deploy to it. Without valid `PUBLIC_URL` (never read from a request), `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503; unset `SIGN_IN_ALLOW`: nobody signs in.
+`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. Each key of `Env` is a var, a secret or a binding in `src/core/env-keys.ts` (`/docs#settings`, `/llms.txt`); `src/core/env-parity.test.ts` holds every deploy to it. Without valid `PUBLIC_URL` (never read from a request), `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503; unset `SIGN_IN_ALLOW`: nobody signs in.
 
 - **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades.
 - **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`); vars and secrets are lines of `.env`.
 - **Discovery**: `server.json` (MCP Registry), `/llms.txt`, `/robots.txt`, `/sitemap.xml`.
-- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`; `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets (each var checked, an optional one left out while unset, no value printed), builds end before the Cloudflare token, `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`); a copy has none.
+- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`; `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets (each var checked, no value printed), builds end before the Cloudflare token, `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`); a copy has none.
