@@ -57,6 +57,7 @@ const SETTINGS = z.object({
 	INBOX_PROVISIONING: set(SWITCH.optional()),
 	INBOX_SENDING: set(SWITCH.optional()),
 	INBOX_MX: set(listOf(isDomain).optional()),
+	INBOX_COPY_ROUTING: set(SWITCH.optional()),
 	MICROSOFT_MAIL_TENANT: set(z.string().regex(TENANT).optional()),
 });
 export type Settings = z.output<typeof SETTINGS>;

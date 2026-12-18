@@ -96,9 +96,9 @@ async function missing(db: D1Database, row: Stored, now: number): Promise<Outcom
 
 /**
  * Checks one domain now and keeps the outcome: its proof, then, once proven, whether its MX reach its provider and what Resend
- * found for a domain on it. Sending through this copy's Cloudflare follows receiving on a `cloudflare` domain, unless the operator
- * suspended it; a person's own SMTP carrier keeps the state it was set with (sending.ts), and a Resend carrier turns ready once
- * Resend sends for the domain (refresh.ts).
+ * found for a domain on it. A domain with no provider yet (`none`) has no MX asked: its receiving stays unchecked. Sending through
+ * this copy's Cloudflare follows receiving on a `cloudflare` domain, unless the operator suspended it; a person's own SMTP carrier
+ * keeps the state it was set with (sending.ts), and a Resend carrier turns ready once Resend sends for the domain (refresh.ts).
  */
 export async function checkRow(env: CheckEnv, row: Stored, now: number): Promise<Outcome> {
 	const outcome = await outcomeOf(env, row, now);
@@ -130,7 +130,7 @@ async function outcomeOf(env: CheckEnv, row: Stored, now: number): Promise<Outco
 	if (owned === "held_by_another") return owned;
 	if (row.ownership === "verified") await db.prepare("UPDATE inbox_domain SET verified_at = ?2, failed_since = NULL WHERE id = ?1").bind(row.id, now).run();
 	const hosts = receivingHosts(env, row.provider, await openProvider(env, row.id, row.sealed));
-	const mx = await lookup(row.name, "MX");
+	const mx = row.provider === "none" ? null : await lookup(row.name, "MX");
 	if (answered(mx)) {
 		const receiving = hosts.length > 0 && routed(mx, hosts) ? "ready" : "failing";
 		await db

@@ -59,7 +59,7 @@ ${[...namesOf("var"), ...namesOf("secret")].map(settingLine).join("\n")}
 
 ## Agent inboxes and domains
 
-An agent inbox is an address of its own for agents. Its mail is stamped by the gate and written into a folder of a connected mailbox; its agents read only stamped mail there and send only as it. A person proves a domain with a \`_mailvalet\` TXT record (checked daily; 3 days gone lapses it). Mail comes in through the person's own Cloudflare account (free Email Routing and a relay Worker), their Resend account, this copy's Cloudflare Email Routing, or this copy's MTA (MTA Hooks, \`INBOX_MX\`); it goes out through \`MAIL_OUT\`, their SMTP login, or their Resend key. Shared domains (\`INBOX_DOMAINS\`) give a few reply-only inboxes a person. Inboxes pause and move to another landing mailbox. Guide: ${site}/docs#inboxes
+An agent inbox is an address of its own for agents. Its mail is stamped by the gate and written into a folder of a connected mailbox; its agents read only stamped mail there and send only as it. A person proves a domain with a \`_mailvalet\` TXT record (checked daily; 3 days gone lapses it). Mail comes in through the person's own Cloudflare account (free Email Routing and a relay Worker), their Resend account, this copy's Cloudflare Email Routing where the copy offers it (\`INBOX_COPY_ROUTING\`), or this copy's MTA (MTA Hooks, \`INBOX_MX\`); it goes out through \`MAIL_OUT\`, their SMTP login, or their Resend key. Shared domains (\`INBOX_DOMAINS\`) give a few reply-only inboxes a person. Inboxes pause and move to another landing mailbox. Guide: ${site}/docs#inboxes
 
 ## Panel
 

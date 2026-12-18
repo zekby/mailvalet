@@ -9,7 +9,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { saidOf } from "@/lib/api"
 import { useVerifyDomain } from "@/lib/domain-queries"
-import { carrierLabel, OUTCOME, OWNERSHIP, PROVIDER, RECEIVING, sendingState, type Tone } from "@/lib/domain-words"
+import { carrierLabel, OUTCOME, OWNERSHIP, PROVIDER, receivingState, sendingState, type Tone } from "@/lib/domain-words"
 import { many } from "@/lib/numbers"
 import { relative, when } from "@/lib/time"
 import type { DomainRow } from "../../../../src/panel/types.ts"
@@ -74,7 +74,7 @@ export function DomainCard({ row }: { row: DomainRow }) {
       <RouteBar
         parts={[
           { key: "Ownership", said: OWNERSHIP[row.ownership] },
-          { key: "Receiving", said: RECEIVING[row.receiving] },
+          { key: "Receiving", said: receivingState(row) },
           { key: "Sending", said: sendingState(row) },
         ]}
       />

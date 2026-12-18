@@ -54,7 +54,7 @@ const CHECKS_SHOWN = 10;
 
 export type Added = { id: string } | { error: "provisioning_off" | "bad_name" | "shared" | "yours" | "too_many"; said: string };
 
-/** Adds the domain as pending, with a new claim, its mail through this copy's Cloudflare until the person sets another provider. */
+/** Adds the domain as pending, with a new claim, and no provider (`none`) until the person chooses how its mail comes in. */
 export async function addDomain(env: Pick<Env, "DB" | "INBOX_DOMAINS" | "INBOX_PROVISIONING">, userId: string, text: string, now: number): Promise<Added> {
 	if (!provisioningOn(env)) return { error: "provisioning_off", said: "This copy of Mailvalet takes no new domains now." };
 	const name = domainName(text);
@@ -64,7 +64,7 @@ export async function addDomain(env: Pick<Env, "DB" | "INBOX_DOMAINS" | "INBOX_P
 	const [added] = await env.DB.batch<{ id: string }>([
 		env.DB.prepare(
 			`INSERT INTO inbox_domain (id, user_id, name, provider, revision, created_at)
-			 SELECT ?1, ?2, ?3, 'cloudflare', ?4, ?5 WHERE (SELECT count(*) FROM inbox_domain WHERE user_id = ?2) < ?6 ON CONFLICT DO NOTHING RETURNING id`,
+			 SELECT ?1, ?2, ?3, 'none', ?4, ?5 WHERE (SELECT count(*) FROM inbox_domain WHERE user_id = ?2) < ?6 ON CONFLICT DO NOTHING RETURNING id`,
 		).bind(id, userId, name, randomId(ID_BYTES), now, DOMAINS_MAX),
 		env.DB.prepare("INSERT INTO domain_claim (domain_id, token, expires_at) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM inbox_domain WHERE id = ?1)").bind(id, randomId(TOKEN_BYTES), now + CLAIM_SECONDS),
 	]);

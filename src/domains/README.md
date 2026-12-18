@@ -8,22 +8,23 @@ The domains agent inboxes (`src/gate/README.md`) live on. Two kinds:
   anyone's own.
 
 ```
-panel --POST /domains--> pending, a TXT token (3 days), apexConflict when its MX already names other hosts
+panel --POST /domains--> pending, no provider (`none`), a TXT token (3 days), apexConflict when its MX already names hosts
       --PUT /domains/:id/provider--> how its mail comes in (Providers)
       --PUT /domains/:id/sending--> how its inboxes send (Carriers)
       --POST /domains/:id/verify--> DoH: TXT _mailvalet.<domain> = mailvalet-verify=<token> --> verified
-                                        every MX one of the provider's hosts --> receiving ready
+                                        every MX one of the provider's hosts --> receiving ready (none: unchecked)
                                         on Resend: verify asked, records and sending read again (refresh.ts)
 cron, daily --> recheck the proven domains checked longest ago (sweep.ts)
 ```
 
 ## Providers
 
-How an own domain's mail reaches the gate (`provider`, set with `PUT /domains/:id/provider`). Each costs the operator nothing.
+How an own domain's mail reaches the gate (`provider`, set with `PUT /domains/:id/provider`). Each costs the operator nothing. A
+new domain has none (`none`): no MX is asked of it, and its receiving stays `unchecked` until the person chooses one.
 
 | Provider | MX | Door |
 |---|---|---|
-| `cloudflare` (new domains) | Cloudflare Email Routing on the copy's own account | the Worker's `email` handler |
+| `cloudflare` | Cloudflare Email Routing on the copy's own account | the Worker's `email` handler; offered only with `INBOX_COPY_ROUTING=on`, kept by a domain already on it |
 | `relay` | Email Routing on the person's own Cloudflare account | the relay Worker (`deploy/cloudflare-email-relay/`) posts to `/api/inbound/relay/:id`, signed with the domain's secret |
 | `resend` | the person's own Resend account | Resend's signed webhook to `/api/inbound/resend/:id` |
 | `mta` | the copy's own MTA (`INBOX_MX`) | its MTA Hooks to `/api/inbound/mta`, with `GATE_HOOK_KEY`; offered only when both are set |
@@ -41,7 +42,8 @@ Resend failing or refusing leaves the check as DNS found it.
 
 How an own domain's inboxes send (`carrier`, set with `PUT /domains/:id/sending`; `DELETE` goes back to `cloudflare`):
 
-- `cloudflare`: the copy's `MAIL_OUT`, for a `cloudflare` domain only. Ready with receiving.
+- `cloudflare`: the copy's `MAIL_OUT`, for a `cloudflare` domain only. Ready with receiving. Also what a domain without a carrier
+  of its own holds: on any other provider it reads and drafts only.
 - `smtp`: the person's own SMTP login, tried once at the exact host typed (465 TLS or 587 STARTTLS) before it is kept.
 - `resend`: the person's Resend key (the provider's when none is given), with sending on there, and receiving only when Resend is
   also the provider. Ready once Resend sends for it: the domain verified, or each of its sending records (SPF, DKIM) while its
@@ -80,6 +82,7 @@ the carrier turns down at a send stops the domain's sending (`operations.ts`). S
   a provider answered.
 - Only the browser adds, sets up, checks or removes a domain (`src/panel/routes/domain*.ts`). No manager's tool.
 - `INBOX_PROVISIONING=off` stops new domains and inboxes; what exists stays. `INBOX_SENDING=off` stops every inbox's sending.
+  `INBOX_COPY_ROUTING=on` (the Worker only) offers the `cloudflare` provider and carrier; the door stays open either way.
 
 ## Limits
 

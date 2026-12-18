@@ -8,8 +8,8 @@ name: deploy
 #              METRICS_DATASET for anonymous usage counts in Workers Analytics Engine (src/core/metrics.ts; unset: none)
 #   optional variables, each left out of the Worker while unset (src/core/env-keys.ts says what each does): TRUSTED_AUTHSERV_IDS,
 #              PDF_TEXT, DAILY_CALLS, DAILY_CALLS_ALL, INBOX_DOMAINS, INBOX_PROVISIONING, INBOX_SENDING, INBOX_MX,
-#              MICROSOFT_MAIL_TENANT. A name set here must not also be a Worker secret: Cloudflare refuses a var and a secret
-#              of one name.
+#              INBOX_COPY_ROUTING, MICROSOFT_MAIL_TENANT. A name set here must not also be a Worker secret: Cloudflare refuses
+#              a var and a secret of one name.
 # Installation and builds run before the steps that use the Cloudflare token. Give it
 # the least it needs: edit Workers scripts and D1 of the one account. The `production` environment is where its secrets belong,
 # limited to the main branch (Settings, Environments).
@@ -73,6 +73,7 @@ jobs:
           INBOX_PROVISIONING: ${{ vars.INBOX_PROVISIONING }}
           INBOX_SENDING: ${{ vars.INBOX_SENDING }}
           INBOX_MX: ${{ vars.INBOX_MX }}
+          INBOX_COPY_ROUTING: ${{ vars.INBOX_COPY_ROUTING }}
           MICROSOFT_MAIL_TENANT: ${{ vars.MICROSOFT_MAIL_TENANT }}
 
       - run: bun run build

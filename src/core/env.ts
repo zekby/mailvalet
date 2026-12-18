@@ -43,6 +43,11 @@ export type Env = {
 	 */
 	INBOX_MX?: string;
 	GATE_HOOK_KEY?: string;
+	/**
+	 * `on`: own domains may take the `cloudflare` provider, this copy's own Cloudflare Email Routing to the Worker's `email` handler,
+	 * and its MAIL_OUT carrier (src/domains/names.ts). The Worker only. Unset: off; a domain already on it keeps it.
+	 */
+	INBOX_COPY_ROUTING?: string;
 	/** Sign-in with a provider: each works once both of its values are set. */
 	GOOGLE_CLIENT_ID?: string;
 	GOOGLE_CLIENT_SECRET?: string;

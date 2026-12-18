@@ -1,5 +1,6 @@
-// Setting how an own domain gets its mail, against stand-ins of DNS and Resend: a relay's secret made new each time, a Resend
-// domain and webhook made in the person's account and taken out after, the MTA only where set, and where the records are set.
+// Setting how an own domain gets its mail, against stand-ins of DNS and Resend: none at first, a relay's secret made new each time, a
+// Resend domain and webhook made in the person's account and taken out after, this copy's Cloudflare and MTA only where set, and
+// where the records are set.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Env } from "../core/env.ts";
 import { RECORD, type RecordType } from "../core/dns.ts";
@@ -8,8 +9,9 @@ import { testEnv } from "../testing/mcp.ts";
 import { CONNECT_URL, RESEND_MX, RESEND_TEST_KEY, type ResendFake, resendFake } from "../testing/resend.ts";
 import { openProvider } from "./config.ts";
 import { connectOf } from "./connect.ts";
+import { carriersOn, providersOn } from "./names.ts";
 import { CLOUDFLARE_MX } from "./providers.ts";
-import { setProvider } from "./setup.ts";
+import { PROVIDER_BODY, setProvider } from "./setup.ts";
 import { addDomain, domainView } from "./store.ts";
 
 const NOW = 1_800_000_000;
@@ -54,6 +56,16 @@ afterEach(() => {
 
 const operations = () => db.sqlite.prepare("SELECT kind, outcome FROM domain_operation WHERE domain_id = ?1 ORDER BY id").all(id);
 
+test("a new domain asks only for its proof; none is never set, and this copy's Cloudflare is offered only when on", async () => {
+	expect(await domainView(env, USER, id)).toMatchObject({ provider: "none", receiving: "unchecked", records: [{ purpose: "ownership" }] });
+	expect(PROVIDER_BODY.safeParse({ provider: "none" }).success).toBe(false);
+	expect([providersOn(env), carriersOn(env)]).toEqual([["relay", "resend"], ["smtp", "resend"]]);
+	expect(providersOn({ ...ON, INBOX_COPY_ROUTING: "yes" })).toEqual(["relay", "resend", "mta"]);
+	expect([providersOn({ ...ON, INBOX_COPY_ROUTING: "on" }), carriersOn({ INBOX_COPY_ROUTING: "on" })]).toEqual([["cloudflare", "relay", "resend", "mta"], ["cloudflare", "smtp", "resend"]]);
+	expect(await setProvider(env, USER, id, { provider: "cloudflare" }, NOW)).toMatchObject({ error: "provider_off" });
+	expect(operations()).toEqual([]);
+});
+
 test("a relay gets a new secret each time it is set, kept sealed, with its door and Cloudflare's MX in the view", async () => {
 	const first = await setProvider(env, USER, id, { provider: "relay" }, NOW);
 	const second = await setProvider(env, USER, id, { provider: "relay" }, NOW + 1);
@@ -86,7 +98,7 @@ test("Resend: the domain, receiving only, and a webhook to this copy are made in
 	await setProvider(env, USER, id, { provider: "resend", key: RESEND_TEST_KEY }, NOW);
 	expect(resend.domains.length).toBe(1);
 	expect([...resend.hooks.keys()]).toEqual(["wh2"]);
-	await setProvider(env, USER, id, { provider: "cloudflare" }, NOW);
+	await setProvider(testEnv(db, { INBOX_COPY_ROUTING: "on" }), USER, id, { provider: "cloudflare" }, NOW);
 	expect(resend.hooks.size).toBe(0);
 	expect(await openProvider(env, id, (db.sqlite.prepare("SELECT config_enc FROM inbox_domain").get() as { config_enc: string | null }).config_enc)).toBeNull();
 });
@@ -112,11 +124,14 @@ test("Domain Connect names the DNS host and its panel for the registrable domain
 	expect(await connectOf(env, "u2", id)).toBeNull();
 });
 
-test("a domain whose mail already goes elsewhere is told so, with a subdomain for agents when it is the apex", async () => {
+test("a domain whose mail already goes elsewhere is told so, with a subdomain for agents when it is the apex; with no provider, any MX", async () => {
 	dns.set("MX example.com", ["10 mx.mailhost.net."]);
 	const apex = await addDomain(env, USER, "example.com", NOW);
 	if (!("id" in apex)) throw new Error(apex.said);
 	expect((await domainView(env, USER, apex.id, true))?.apexConflict).toEqual({ hosts: ["mx.mailhost.net"], suggest: "agents.example.com" });
+	dns.set(`MX ${NAME}`, ["10 route1.mx.cloudflare.net."]);
+	expect((await domainView(env, USER, id, true))?.apexConflict).toEqual({ hosts: ["route1.mx.cloudflare.net"], suggest: null });
+	await setProvider(env, USER, id, { provider: "relay" }, NOW);
 	dns.set(`MX ${NAME}`, ["10 mx.mailhost.net.", "20 route1.mx.cloudflare.net."]);
 	expect((await domainView(env, USER, id, true))?.apexConflict).toEqual({ hosts: ["mx.mailhost.net"], suggest: null });
 	dns.set(`MX ${NAME}`, ["10 route1.mx.cloudflare.net."]);

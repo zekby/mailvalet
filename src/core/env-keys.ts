@@ -31,6 +31,11 @@ export const ENV_KEYS = {
 	INBOX_PROVISIONING: { kind: "var", server: true, says: "off: no new domain and no new agent inbox. What exists stays." },
 	INBOX_SENDING: { kind: "var", server: true, says: "off: no agent inbox sends, whatever its domain's carrier." },
 	INBOX_MX: { kind: "var", server: true, says: "The mail exchangers of this copy's own MTA, comma separated. With GATE_HOOK_KEY, own domains may take the mta provider." },
+	INBOX_COPY_ROUTING: {
+		kind: "var",
+		server: false,
+		says: "on: own domains on this copy's Cloudflare account may take its Email Routing to the Worker, and send through MAIL_OUT. Unset: off.",
+	},
 	MICROSOFT_MAIL_TENANT: { kind: "var", server: true, says: "The tenant id of a single-organization Microsoft app. Unset: common, any work or personal account." },
 	TOKEN_KEY: { kind: "secret", server: true, says: "32 random bytes, base64. Seals every mailbox password, token and domain setting: keep a copy." },
 	AUTH_SECRET: { kind: "secret", server: true, says: "Long random text that signs sessions." },

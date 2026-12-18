@@ -27,22 +27,23 @@ const SENDING: Record<Sending, Said> = {
 export type Choice = { label: string; says: string }
 
 export const PROVIDER: Record<DomainProvider, Choice> = {
+  none: { label: "Not set", says: "Choose how its mail comes in." },
   relay: { label: "Your Cloudflare", says: "Email Routing on your own Cloudflare account, and a small relay Worker you deploy in one click." },
   resend: { label: "Your Resend", says: "Your Resend account takes the mail and hands it over with a signed webhook." },
-  cloudflare: { label: "This copy's Cloudflare", says: "For a domain whose DNS is on the Cloudflare account that runs this Mailvalet." },
+  cloudflare: { label: "Same Cloudflare account", says: "For a domain whose DNS is on the Cloudflare account that runs this Mailvalet." },
   mta: { label: "This copy's mail server", says: "MX records point at the mail server this Mailvalet runs." },
 }
 
 export const CARRIER: Record<CarrierKind, Choice> = {
   smtp: { label: "Your SMTP server", says: "Any mail host you can sign in to, on port 465 or 587." },
   resend: { label: "Your Resend", says: "Sends with your Resend key. Resend asks for its own DKIM and SPF records." },
-  cloudflare: { label: "This copy's Cloudflare", says: "Sends through this Mailvalet, for a domain whose mail comes in through its Cloudflare." },
+  cloudflare: { label: "Same Cloudflare account", says: "Sends through the Cloudflare account that runs this Mailvalet, for a domain whose mail comes in through it." },
 }
 
 /** No carrier of the person's own: agents read and write drafts, and nothing leaves. */
 export const DRAFT_ONLY: Choice = { label: "Read & draft only", says: "Agents read and write drafts. Nothing is sent." }
 
-/** Whether the domain's inboxes have no way to send: the copy's Cloudflare carries only for a domain whose mail comes through it. */
+/** Whether the domain's inboxes have no way to send: the same Cloudflare account carries only for a domain whose mail comes through it. */
 export const draftOnly = (row: Pick<DomainRow, "carrier" | "provider">): boolean => row.carrier === "cloudflare" && row.provider !== "cloudflare"
 
 /** The carrier as the card names it, or the draft-only word when there is none. */
@@ -59,11 +60,18 @@ export function ownershipSays(row: Pick<DomainRow, "ownership" | "verifiedAt">):
   return `Proven ${row.verifiedAt ? relative(row.verifiedAt) : "already"}. Checked again every day.`
 }
 
+const NOT_SET: Said = { label: PROVIDER.none.label, tone: "idle" }
+
+/** The domain's receiving state, or Not set while no way in is chosen. */
+export const receivingState = (row: Pick<DomainRow, "receiving" | "provider">): Said => (row.provider === "none" ? NOT_SET : RECEIVING[row.receiving])
+
 const RECEIVING_SAYS: Record<Receiving, string> = { unchecked: "Add the MX records, then verify.", ready: "", failing: "Its MX records do not point here yet." }
 
 /** What its receiving asks of the person next, or how its mail comes in. */
-export const receivingSays = (row: Pick<DomainRow, "receiving" | "provider">): string =>
-  row.receiving === "ready" ? `Comes in through ${PROVIDER[row.provider].label}.` : RECEIVING_SAYS[row.receiving]
+export function receivingSays(row: Pick<DomainRow, "receiving" | "provider">): string {
+  if (row.provider === "none") return PROVIDER.none.says
+  return row.receiving === "ready" ? `Comes in through ${PROVIDER[row.provider].label}.` : RECEIVING_SAYS[row.receiving]
+}
 
 const SENDING_SAYS: Record<Sending, string> = {
   off: "Starts once the domain is verified and its records are in place.",

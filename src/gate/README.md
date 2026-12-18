@@ -82,9 +82,10 @@ agent must see nothing else.
 
 1. In the panel, add the domain and put its `_mailvalet` TXT record in DNS (`src/domains/README.md`). Or share one with everyone
    on the copy: the Worker variable `INBOX_DOMAINS`, such as `agents.example.com`, more after commas.
-2. Choose how its mail comes in. `cloudflare`: the domain on the Cloudflare account that runs the Worker, Email Routing on, and a
-   routing rule to the Worker. `relay`: the same on the person's own Cloudflare account, to the relay Worker
-   (`deploy/cloudflare-email-relay/README.md`). `resend`: a Resend key. `mta`: this copy's MTA (`INBOX_MX`, `GATE_HOOK_KEY`).
+2. Choose how its mail comes in; a new domain has none. `cloudflare` (`INBOX_COPY_ROUTING=on`): the domain on the Cloudflare
+   account that runs the Worker, Email Routing on, and a routing rule to the Worker. `relay`: the same on the person's own
+   Cloudflare account, to the relay Worker (`deploy/cloudflare-email-relay/README.md`). `resend`: a Resend key. `mta`: this
+   copy's MTA (`INBOX_MX`, `GATE_HOOK_KEY`).
 3. Choose how it sends: `MAIL_OUT` (the `send_email` binding in `wrangler.jsonc`, Workers Paid, a `cloudflare` domain), an SMTP
    login, or a Resend key. Without one, its inboxes read and draft only. Shared domains send only through `MAIL_OUT`.
 4. In the panel, Mailboxes, Agent inboxes, Add agent inbox: the address, the mailbox it lands in, and who may write to it.
