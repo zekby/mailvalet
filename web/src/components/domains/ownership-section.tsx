@@ -6,9 +6,18 @@ import { ToneAlert } from "@/components/domains/marks"
 import { History, Section, Tool, useCheckNow } from "@/components/domains/section"
 import { OUTCOME, OWNERSHIP } from "@/lib/domain-words"
 import { when } from "@/lib/time"
+import { apexOf } from "../../../../src/domains/names.ts"
 import type { DomainView } from "../../../../src/panel/types.ts"
 
 const OWN_LABEL = "_mailvalet"
+
+/** Relative ownership record name inside the registrable domain's DNS zone: `_mailvalet` for an apex, `_mailvalet.agents` for `agents.example.com`. */
+function relativeOwn(name: string): { host: string; zone: string; sub: boolean } {
+  const zone = apexOf(name) ?? name
+  const suffix = `.${zone}`
+  const sub = name.endsWith(suffix) ? name.slice(0, -suffix.length) : ""
+  return { host: sub ? `${OWN_LABEL}.${sub}` : OWN_LABEL, zone, sub: sub.length > 0 }
+}
 
 /** A change of provider, credentials or DNS records invalidates setup links found before it. */
 function scopeOf(view: DomainView): string {
@@ -26,6 +35,8 @@ export function OwnershipSection({ view }: { view: DomainView }) {
   const { button, result } = useCheckNow(view.id)
   const proof = view.records.filter((record) => record.purpose === "ownership")
   const scope = scopeOf(view)
+  const relative = relativeOwn(view.name)
+  const codeClass = "rounded-[5px] bg-muted px-1.5 py-px font-mono text-xs text-foreground"
   return (
     <Section
       id="own"
@@ -53,8 +64,17 @@ export function OwnershipSection({ view }: { view: DomainView }) {
       ) : null}
       <Records records={proof} label="Ownership record" />
       <p className="text-[0.8125rem] text-muted-foreground">
-        Some DNS hosts add the domain to the name for you. There, type only{" "}
-        <code className="rounded-[5px] bg-muted px-1.5 py-px font-mono text-xs text-foreground">{OWN_LABEL}</code>
+        {relative.sub ? (
+          <>
+            Some DNS hosts add your zone (usually <code className={codeClass}>.{relative.zone}</code>) to the name for you. Leave off only that
+            zone suffix, so in {relative.zone} type <code className={codeClass}>{relative.host}</code>.
+          </>
+        ) : (
+          <>
+            Some DNS hosts add <code className={codeClass}>.{relative.zone}</code> to the name for you. There, type only{" "}
+            <code className={codeClass}>{relative.host}</code>.
+          </>
+        )}
       </p>
       <ConnectTool key={scope} id={view.id} scope={scope} />
       <Tool
