@@ -4,6 +4,8 @@ import { type Ask, asksOf } from "../asks/store.ts";
 import { NOW, type Rig, USER } from "../testing/mcp.ts";
 import { telegramRig } from "../testing/telegram.ts";
 import { SAY } from "./copy.ts";
+import { SHOWN_MINUTES } from "./facts.ts";
+import { followAsks } from "./follow.ts";
 import { setSwitches } from "./link.ts";
 
 afterEach(() => setSystemTime());
@@ -79,4 +81,30 @@ test("a draft with a truncated subject is kept in the panel rather than approved
 	expect(chat.answered()).toBe(SAY.showFirst);
 	expect(r.jmap.sent).toEqual([]);
 	expect(await stateOf(r, ask.id)).toBe("waiting");
+});
+
+test("a failed Hide keeps shown_at so followAsks still redacts the draft later", async () => {
+	const { r, fake, chat } = await telegramRig();
+	await setSwitches(r.db, USER, { approve: true });
+	const ask = await waitingSend(r);
+	const message = fake.last();
+	await chat.press(message, `show:${ask.id}`);
+	expect(fake.messages.get(message)?.text).toContain(BODY);
+
+	fake.fail.add("editMessageText");
+	await chat.press(message, `hide:${ask.id}`);
+	expect(chat.answered()).toBe(SAY.hideFailed);
+	expect(fake.messages.get(message)?.text).toContain(BODY);
+	expect(r.db.sqlite.prepare("SELECT shown_at FROM telegram_message WHERE ask_id = ?").get(ask.id)).toEqual({
+		shown_at: NOW,
+	});
+
+	fake.fail.delete("editMessageText");
+	const later = NOW + SHOWN_MINUTES * 60 + 1;
+	setSystemTime(new Date(later * 1000));
+	await followAsks(r.env, later);
+	expect(fake.messages.get(message)?.text).not.toContain(BODY);
+	expect(r.db.sqlite.prepare("SELECT shown_at FROM telegram_message WHERE ask_id = ?").get(ask.id)).toEqual({
+		shown_at: null,
+	});
 });

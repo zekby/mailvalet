@@ -93,8 +93,9 @@ export async function hideDraft(env: Env, chat: Chat, askId: string, messageId: 
 		await followAsk(env, askId, now);
 		return SAY.gone;
 	}
-	await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1").bind(askId).run();
-	await editIn(env, chat.chatId, messageId, askSummary(await factsOf(env.DB, ask), now), askButtons(ask.id, chat.approve, approvalsOf(env)));
+	const edited = await editIn(env, chat.chatId, messageId, askSummary(await factsOf(env.DB, ask), now), askButtons(ask.id, chat.approve, approvalsOf(env)));
+	if (edited === "failed") return SAY.hideFailed;
+	await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1 AND message_id = ?2").bind(askId, messageId).run();
 	return undefined;
 }
 

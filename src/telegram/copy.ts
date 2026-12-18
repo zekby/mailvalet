@@ -50,6 +50,7 @@ export const SAY = {
 	notNewest: "This message is out of date. Use the newest message for this send, or /waiting.",
 	pausedYes: "Agents are paused, so nothing is sent. /resume first, then say yes again.",
 	unreadable: "The mail server did not give the draft. Try again, or answer in the panel.",
+	hideFailed: "Telegram did not update the message. Try again.",
 	tooLong: "Too long to read here: read it in the panel to say yes.",
 	sending: "Sending…",
 	unknown: "I do not know that one. /help says what I do.",
