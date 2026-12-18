@@ -32,6 +32,6 @@ export const inboxRoutes = new Hono<PanelEnv>()
 	.delete("/inboxes/:id", async (c) => {
 		const user = c.get("user");
 		if (!(await removeInbox(c.env.DB, user.id, c.req.param("id")))) return c.json(NOT_FOUND, 404);
-		await sweepAgents(c.env.DB, user.id);
+		await sweepAgents(c.env.DB, user.id, nowSeconds());
 		return c.body(null, 204);
 	});
