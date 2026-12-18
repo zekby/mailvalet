@@ -1,31 +1,21 @@
 // Discovery supplies choices for the connect dialog. All probes run without credentials.
 import { jsonWithin } from "../core/bounded.ts";
+import { exchangersIn, hostOf, lookup, type RecordType } from "../core/dns.ts";
 import { autoconfig, bothPorts, IMAPS_PORT, LOOKUP_BYTES_MAX, type MailServers, mailHost, providerOf, SMTPS_PORT, smtpOn, soon, SUBMISSION_PORT } from "./autoconfig.ts";
 
 export { bothPorts, IMAPS_PORT, type MailServers, mailHost, providerOf, serversIn, SMTPS_PORT, smtpOn, SUBMISSION_PORT } from "./autoconfig.ts";
 
 export const WELL_KNOWN = "/.well-known/jmap";
 export const HTTPS_PORT = 443;
-const DNS = "https://cloudflare-dns.com/dns-query";
-const RECORD = { A: 1, MX: 15, AAAA: 28, SRV: 33 } as const;
 const CANDIDATES_MAX = 4;
 
-type DnsAnswer = { Answer?: { type: number; data: string }[] };
+const dns = async (name: string, type: RecordType): Promise<string[]> => (await lookup(name, type, soon()))?.data ?? [];
 
-async function dns(name: string, type: keyof typeof RECORD): Promise<string[]> {
-	const response = await fetch(`${DNS}?name=${encodeURIComponent(name)}&type=${type}`, { headers: { accept: "application/dns-json" }, signal: soon() }).catch(() => null);
-	if (!response?.ok) return [];
-	const answer = ((await jsonWithin(response, LOOKUP_BYTES_MAX)) ?? {}) as DnsAnswer;
-	return (answer.Answer ?? []).filter((one) => one.type === RECORD[type]).map((one) => one.data);
-}
-
-const hostOf = (text: string | undefined): string | null => (text ? text.replace(/\.$/, "").toLowerCase() : null);
 const domainOf = (address: string): string => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
 
 /** A domain's mail exchangers, the first choice first. MX data: "preference host". */
 export async function exchangers(domain: string): Promise<string[]> {
-	const records = (await dns(domain, "MX")).map((data) => data.split(/\s+/)).sort((a, b) => Number(a[0]) - Number(b[0]));
-	return records.map((parts) => hostOf(parts[1])).filter((host): host is string => host !== null && host !== "");
+	return exchangersIn(await dns(domain, "MX"));
 }
 
 /** The targets of a service's SRV records on one port (RFC 2782 priority/weight; `.` means not offered per RFC 6186 / RFC 8314). */
@@ -33,7 +23,7 @@ export async function service(name: string, port: number): Promise<string[]> {
 	const all = (await dns(name, "SRV")).map((data) => data.split(/\s+/));
 	if (all.some((parts) => parts[3] === ".")) return [];
 	const records = all.filter((parts) => parts[2] === String(port)).sort((a, b) => Number(a[0]) - Number(b[0]) || Number(b[1]) - Number(a[1]));
-	return records.flatMap((parts) => mailHost(hostOf(parts[3]) ?? "") ?? []);
+	return records.flatMap((parts) => mailHost(hostOf(parts[3] ?? "")) ?? []);
 }
 
 /** Possible JMAP session resources in discovery order. */

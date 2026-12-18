@@ -220,7 +220,7 @@ async function protocolOf(env: Env, box: Login): Promise<MailServer> {
  */
 async function serverOf(env: Env, box: Login): Promise<MailServer> {
 	const server = await protocolOf(env, box);
-	if (box.viaId) return gateView(server, { id: box.id, address: box.address, name: box.name, folderId: box.folderId }, await gateKey(env.TOKEN_KEY), carrierOf(env));
+	if (box.viaId) return gateView(server, { id: box.id, address: box.address, name: box.name, folderId: box.folderId }, await gateKey(env.TOKEN_KEY), carrierOf(env, box));
 	return marking(server, trustOf(new URL(box.sessionUrl).hostname, env.TRUSTED_AUTHSERV_IDS));
 }
 

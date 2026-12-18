@@ -43,6 +43,8 @@ export const RULES = z.strictObject({
 			to: PATTERNS.optional(),
 			/** Only answers to mail it can read, to the people already in that mail. */
 			replyOnly: z.boolean().optional(),
+			/** Only answers, and only to the one sender of the mail answered when that sender passed DMARC: never its Reply-To or Cc. */
+			senderOnly: z.boolean().optional(),
 			/** The mailbox's addresses it may send as. Unset: all of them. */
 			from: ADDRESSES.optional(),
 			perDay: z.number().int().min(1).max(500).optional(),
@@ -120,11 +122,13 @@ export function sendRefusal(rules: Rules, out: Outgoing, identities: readonly st
 	if (recipients.length === 0) return new Said("The draft has no recipient. Write it again with draft_mail and `to`.");
 	if (!identities.map(normalize).includes(from)) return new Said("The draft's From is not an address of this mailbox. list_mailboxes names the addresses it sends as.");
 	if (send.from && !send.from.includes(from)) return new Said(`This agent may not send as the draft's From. ${PANEL}`, `It may send only as ${send.from.join(", ")}.`, "send_from");
-	if (send.replyOnly) {
+	if (send.replyOnly || send.senderOnly) {
+		if (!out.answered && send.senderOnly) return new Said("From this address an agent may only answer a mail whose sender passed DMARC: write the draft with draft_mail and `reply_to`.", null, "send_reply");
 		if (!out.answered) return new Said(`This agent may only answer mail it can read: write the draft with draft_mail and \`reply_to\`. ${PANEL}`, null, "send_reply");
 		const people = out.answered.map(normalize);
 		const outside = recipients.filter((address) => !people.includes(address));
-		if (outside.length > 0) return new Said(`This agent may only answer the people already in the mail. ${PANEL}`, `Not in it: ${outside.join(", ")}.`, "send_reply");
+		const only = send.senderOnly ? "the sender of the mail it answers." : `the people already in the mail. ${PANEL}`;
+		if (outside.length > 0) return new Said(`This agent may only answer ${only}`, `Not in it: ${outside.join(", ")}.`, "send_reply");
 	}
 	if (send.to) {
 		const outside = recipients.filter((address) => !matches(send.to ?? [], address));

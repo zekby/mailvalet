@@ -17,8 +17,12 @@ SMTP_PASSWORD=
 # GOOGLE_MAIL_CLIENT_ID=
 # GOOGLE_MAIL_CLIENT_SECRET=
 
-# Agent inboxes (src/gate/README.md), a var not a secret: domain=your sign-in address, comma separated. Empty: none.
-# GATE_DOMAINS=agents.example.com=you@example.com
+# Agent inboxes (src/gate/README.md), vars not secrets. Shared domains this copy routes, comma separated; anyone who signs in may
+# make a few reply-only inboxes on them. Empty: inboxes only on domains people prove as their own (src/domains/README.md).
+# INBOX_DOMAINS=agents.example.com
+# `off` stops new domains and inboxes, or every inbox send.
+# INBOX_PROVISIONING=off
+# INBOX_SENDING=off
 
 # Docker and the standalone server only, in .env. Behind a reverse proxy: the one header it writes the visitor's address in,
 # like x-forwarded-for (its last entry counts) or x-real-ip. Without it, the address of the connection is used.

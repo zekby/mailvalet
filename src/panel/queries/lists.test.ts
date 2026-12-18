@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createKeyAgent } from "../../auth/agent-keys.ts";
 import { addUser, createD1 } from "../../testing/d1.ts";
-import { agentSeen, grantOf, grantsPage, type Scope } from "./agent.ts";
+import type { HoldEnv } from "../../domains/hold.ts";
+import { agentSeen, grantOf, grantsPage } from "./agent.ts";
 import { type AsksAsk, asksPage } from "./asks.ts";
 import { countsOf } from "./counts.ts";
 import { type MailboxesAsk, mailboxesPage } from "./mailboxes.ts";
@@ -10,7 +11,7 @@ import { agentNames, mailboxNames, namesFor } from "./names.ts";
 const DAY = 86_400;
 /** Noon of a UTC day. */
 const NOW = 20_000 * DAY + DAY / 2;
-const SCOPE: Scope = { env: {}, owner: "ada@example.com" };
+const SCOPE: HoldEnv = {};
 
 /** Ada has three mailboxes and two agents, Bob one of each. m2 needs its password; no agent has access to m3 now. */
 async function world() {
@@ -82,7 +83,7 @@ test("a mailbox an agent inbox lands in is not unused while an agent has access 
 	expect((await mailboxesPage(db, "ada", { ...all, only: "unused" }, NOW, "UTC")).rows).toEqual([]);
 });
 
-test("an agent inbox's grant shows what it opens now: draft at most without a carrier, nothing on a domain not the person's", async () => {
+test("an agent inbox's grant shows what it opens now: draft at most without a carrier, nothing on a domain no longer shared", async () => {
 	const { db, sales } = await world();
 	db.sqlite
 		.prepare(
@@ -90,10 +91,11 @@ test("an agent inbox's grant shows what it opens now: draft at most without a ca
 			 VALUES ('i1', 'ada', 'bot@agents.example.com', '', 'inbox:i1', '', '', '', 'me', '', 0, 'm3', 'f')`,
 		)
 		.run();
+	db.sqlite.prepare("INSERT INTO inbox_binding (mailbox_id, user_id, shared) VALUES ('i1', 'ada', 'agents.example.com')").run();
 	db.sqlite.prepare(`INSERT INTO "grant" (user_id, client_id, mailbox_id, level, rules, expires_at, created_at) VALUES ('ada', ?, 'i1', 'ask', '{}', NULL, 0)`).run(sales);
-	const levels = async (env: Scope["env"]) => (await grantsPage(db, "ada", sales, "", 1, NOW, { env, owner: "ada@example.com" })).rows.map((row) => [row.mailboxId, row.level, row.effective]);
-	expect(await levels({ GATE_DOMAINS: "agents.example.com=ada@example.com" })).toEqual([["i1", "ask", "draft"], ["m1", "full", "full"]]);
-	expect(await levels({ GATE_DOMAINS: "agents.example.com=ada@example.com", MAIL_OUT: {} as SendEmail })).toEqual([["i1", "ask", "ask"], ["m1", "full", "full"]]);
+	const levels = async (env: HoldEnv) => (await grantsPage(db, "ada", sales, "", 1, NOW, env)).rows.map((row) => [row.mailboxId, row.level, row.effective]);
+	expect(await levels({ INBOX_DOMAINS: "agents.example.com" })).toEqual([["i1", "ask", "draft"], ["m1", "full", "full"]]);
+	expect(await levels({ INBOX_DOMAINS: "agents.example.com", MAIL_OUT: {} as SendEmail })).toEqual([["i1", "ask", "ask"], ["m1", "full", "full"]]);
 	expect(await levels({})).toEqual([["i1", "ask", null], ["m1", "full", "full"]]);
 });
 

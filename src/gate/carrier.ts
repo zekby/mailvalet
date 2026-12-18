@@ -1,16 +1,19 @@
 // How an agent inbox sends: Cloudflare's `send_email` binding (MAIL_OUT), as the inbox's own address, never through the landing
 // mailbox's server. The draft is read whole from Drafts as it is now and sent with its text, HTML and files, then taken out of
 // Drafts. It is not filed in the landing mailbox's Sent: that folder is the person's own, and a mail the gate did not stamp is no
-// mail of the inbox. The activity record keeps the send. Without MAIL_OUT an inbox's grant stops at `draft` (src/gate/scope.ts).
+// mail of the inbox. The activity record keeps the send. Without MAIL_OUT, or with INBOX_SENDING off, an inbox's grant stops at
+// `draft` (src/gate/scope.ts). The carrier holds the last line of the sending caps (src/domains/names.ts): recipients a mail, and
+// the day's recipients of a person's shared inboxes together.
 import { streamWithin } from "../core/bounded.ts";
-import type { Env } from "../core/env.ts";
+import { DAY_SECONDS, type Env, nowSeconds } from "../core/env.ts";
+import { domainOf, inboxSending, OWN_RECIPIENTS_MAX, SHARED_RECIPIENTS_A_DAY, sharedDomains } from "../domains/names.ts";
 import { addressesOf, type MailFull, type Part } from "../mail/model.ts";
 import { FORWARD_BYTES_MAX, type MailServer, MailServerError, type Outgoing, type Sent } from "../mail/server.ts";
 
 /** The one sending address an inbox's view names: the inbox's own. */
 export const GATE_IDENTITY = "inbox";
 
-export type Carrier = { send: (server: MailServer, address: string, out: Outgoing) => Promise<Sent> };
+export type Carrier = { send: (server: MailServer, out: Outgoing) => Promise<Sent> };
 
 /**
  * Email Service codes that say the mail did not leave: the request or the account was turned down before sending
@@ -44,6 +47,25 @@ const NOT_SENT = new Set([
 const gone = (): MailServerError => new MailServerError("method", "The mail server has no such mail.", "notFound");
 const tooLarge = (): MailServerError => new MailServerError("method", "The draft's files are larger than an agent inbox sends.", "tooLarge");
 const cut = (): MailServerError => new MailServerError("method", "The draft's text is longer than an agent inbox sends.", "tooLarge");
+const tooMany = (max: number): MailServerError =>
+	new MailServerError("method", `A mail from this address goes to ${max === 1 ? "one recipient" : `at most ${max} recipients`}.`, "tooManyRecipients");
+const daySpent = (): MailServerError =>
+	new MailServerError("method", `Your inboxes on shared domains wrote to ${SHARED_RECIPIENTS_A_DAY} recipients in the last 24 hours. Try again later.`, "sharedDayCap");
+
+/**
+ * Mails a person's shared inboxes sent in the last 24 hours, the one being sent included: its send slot is taken before it is sent
+ * (src/mail/slots.ts). Each answers one sender, so they are its recipients.
+ */
+async function sharedSentToday(db: D1Database, inboxId: string, now: number): Promise<number> {
+	const n = await db
+		.prepare(
+			`SELECT count(*) AS n FROM send_slot s JOIN inbox_binding b ON b.mailbox_id = s.mailbox_id
+			 WHERE b.shared IS NOT NULL AND s.user_id = (SELECT user_id FROM mailbox WHERE id = ?1) AND s.at > ?2`,
+		)
+		.bind(inboxId, now - DAY_SECONDS)
+		.first<number>("n");
+	return n ?? 0;
+}
 
 /** What a failed `send()` means: a refusal before sending, or a send whose outcome is not known. */
 export function sendFailure(error: unknown): MailServerError {
@@ -98,15 +120,19 @@ function messageOf(address: string, mail: MailFull, files: EmailAttachment[]): E
 	};
 }
 
-/** The carrier of this copy; null when it has no MAIL_OUT binding. */
-export function carrierOf(env: Pick<Env, "MAIL_OUT">): Carrier | null {
+/** One inbox's carrier on this copy; null when its inboxes send nothing. A shared domain's inbox is held to one recipient a mail. */
+export function carrierOf(env: Pick<Env, "DB" | "MAIL_OUT" | "INBOX_SENDING" | "INBOX_DOMAINS">, inbox: { id: string; address: string }): Carrier | null {
 	const out = env.MAIL_OUT;
-	if (!out) return null;
+	if (!out || !inboxSending(env)) return null;
+	const shared = sharedDomains(env).includes(domainOf(inbox.address));
 	return {
-		send: async (server, address, outgoing) => {
+		send: async (server, outgoing) => {
 			const [mail] = await server.fulls([outgoing.mailId], false, true);
 			if (!mail) throw gone();
-			const message = messageOf(address, mail, await filesOf(server, mail));
+			const max = shared ? 1 : OWN_RECIPIENTS_MAX;
+			if (new Set(addressesOf(mail.to, mail.cc, mail.bcc)).size > max) throw tooMany(max);
+			if (shared && (await sharedSentToday(env.DB, inbox.id, nowSeconds())) > SHARED_RECIPIENTS_A_DAY) throw daySpent();
+			const message = messageOf(inbox.address, mail, await filesOf(server, mail));
 			try {
 				await out.send(message);
 			} catch (error) {

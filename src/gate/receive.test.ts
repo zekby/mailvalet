@@ -111,7 +111,7 @@ const mail = (extra = "", body = "Hello\r\n"): Uint8Array =>
 beforeEach(async () => {
 	db = createD1();
 	addUser(db, USER);
-	env = testEnv(db, { GATE_DOMAINS: `agents.example.com=${USER}@example.com` });
+	env = testEnv(db, { INBOX_DOMAINS: "agents.example.com" });
 	landing = landingServer();
 	opened = 0;
 	const place = { kind: "jmap" as const, sessionUrl: "https://jmap.example.com/session", apiUrl: "https://jmap.example.com/api", downloadUrl: "https://jmap.example.com/d", accountId: "a" };
@@ -123,6 +123,7 @@ beforeEach(async () => {
 			 VALUES (?1, ?2, ?3, ?3, 'inbox:' || ?1, '', '', '', ?3, '', 0, 'jmap', ?4, 'f-bot', '{"verified":true}')`,
 		)
 		.run(INBOX, USER, ADDRESS, landingId);
+	db.sqlite.prepare("INSERT INTO inbox_binding (mailbox_id, user_id, shared) VALUES (?1, ?2, 'agents.example.com')").run(INBOX, USER);
 });
 
 const deliver = (to: string, bytes: Uint8Array) => receive(env, { to, raw: bytes, size: bytes.byteLength }, NOW, opener);
@@ -246,9 +247,34 @@ test("unknown addresses, domains given to someone else, unverified senders and l
 	expect((await deliver(ADDRESS, forged)) as object).toHaveProperty("reject");
 	expect(await receive(env, { to: ADDRESS, raw: mail(), size: 20 * 1024 * 1024 }, NOW, opener)).toHaveProperty("reject");
 	expect(db.sqlite.prepare("SELECT sum(n) AS n FROM attempt WHERE key = ?1").get(`gate-turned-away:${INBOX}`)).toEqual({ n: 3 });
-	env = testEnv(db, { GATE_DOMAINS: "agents.example.com=someone@example.com" });
+	env = testEnv(db, { INBOX_DOMAINS: "other.example.com" });
 	expect(await deliver(ADDRESS, mail())).toEqual({ reject: "No such address." });
 	expect(landing.stored.length).toBe(0);
+});
+
+test("a paused inbox turns mail away; one on an own domain takes mail only while the domain is proven and its person's", async () => {
+	db.sqlite.prepare("UPDATE inbox_binding SET paused_at = ?2 WHERE mailbox_id = ?1").run(INBOX, NOW);
+	expect(await deliver(ADDRESS, mail())).toEqual({ reject: "This address takes no mail now." });
+	env = testEnv(db, {});
+	db.sqlite.prepare("INSERT INTO inbox_domain (id, user_id, name, ownership, provider, revision, created_at) VALUES ('d1', ?1, 'agents.example.com', 'pending', 'cloudflare', 'r', 0)").run(USER);
+	db.sqlite.prepare("UPDATE inbox_binding SET shared = NULL, domain_id = 'd1', paused_at = NULL WHERE mailbox_id = ?1").run(INBOX);
+	expect(await deliver(ADDRESS, mail())).toEqual({ reject: "No such address." });
+	db.sqlite.prepare("UPDATE inbox_domain SET ownership = 'verified' WHERE id = 'd1'").run();
+	expect(await deliver(ADDRESS, mail())).toEqual({ mail: "m1" });
+	expect(db.sqlite.prepare("SELECT sum(n) AS n FROM attempt WHERE key = ?1").get(`gate-turned-away:${INBOX}`)).toEqual({ n: 1 });
+});
+
+test("a flood to all of one person's inboxes, or to one domain, waits before it is read", async () => {
+	const hour = Math.floor(NOW / 3600);
+	const busy = { retry: "This address takes no more mail this hour. Try again later." };
+	db.sqlite.prepare("INSERT INTO attempt (key, hour, n) VALUES (?1, ?2, 5000)").run(`gate-person:${USER}`, hour);
+	expect(await deliver(ADDRESS, mail())).toEqual(busy);
+	db.sqlite.prepare("DELETE FROM attempt").run();
+	db.sqlite.prepare("INSERT INTO attempt (key, hour, n) VALUES (?1, ?2, 10000)").run("gate-domain:agents.example.com", hour);
+	expect(await deliver(ADDRESS, mail())).toEqual(busy);
+	db.sqlite.prepare("DELETE FROM attempt").run();
+	expect(await deliver(ADDRESS, mail())).toEqual({ mail: "m1" });
+	expect(opened).toBe(1);
 });
 
 test("a folder that is gone is made again; a password the server refuses asks for a later try", async () => {
