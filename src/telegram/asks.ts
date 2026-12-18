@@ -22,9 +22,18 @@ const ASKS_AN_HOUR = 20;
 const waitingAsk = (db: D1Database, userId: string, askId: string, now: number): Promise<Ask | null> =>
 	db.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE id = ?1 AND user_id = ?2 AND state = 'waiting' AND expires_at > ?3`).bind(askId, userId, now).first<Ask>();
 
+type Prior = { chatId: number; messageId: number; shownAt: number | null };
+
 /** Posts the send's message and keeps which message it is, so it can follow the answer; a message posted before stops counting. */
 export async function postAsk(env: Env, chat: Chat, ask: Ask, now: number): Promise<Told> {
 	const facts = await factsOf(env.DB, ask);
+	const prior = await env.DB.prepare("SELECT chat_id AS chatId, message_id AS messageId, shown_at AS shownAt FROM telegram_message WHERE ask_id = ?1").bind(ask.id).first<Prior>();
+	if (prior && prior.shownAt !== null) {
+		const cleared = await editIn(env, prior.chatId, prior.messageId, askSummary(facts, now));
+		if (cleared === "failed") return { state: "failed" };
+		if (cleared === "gone") return { state: "gone" };
+		await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1 AND message_id = ?2").bind(ask.id, prior.messageId).run();
+	}
 	const told = await sendTo(env, chat.chatId, askSummary(facts, now), askButtons(ask.id, chat.approve, approvalsOf(env)));
 	if (told.state === "delivered") {
 		await env.DB.prepare(
@@ -119,11 +128,11 @@ export async function yesFromChat(env: Env, chat: Chat, askId: string, messageId
 	}
 	const ask = await decide(env.DB, chat.userId, askId, true, now);
 	if (!ask) {
-		await answer(SAY.gone);
+		await answer(SAY.gone).catch(() => {});
 		await followAsk(env, askId, now);
 		return;
 	}
-	await answer(SAY.sending);
+	await answer(SAY.sending).catch(() => {});
 	await editIn(env, chat.chatId, messageId, `${askSummary(await factsOf(env.DB, ask), now)}\n\n${SAY.sending}`);
 	await runAsk(env, ask, now);
 	await followAsk(env, askId, now);

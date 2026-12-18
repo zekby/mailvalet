@@ -5,6 +5,7 @@ import type { DraftView } from "../asks/drafts.ts";
 import { DAY_SECONDS } from "../core/env.ts";
 import { lineOf } from "../text/clean.ts";
 import { escapeHtml } from "../text/escape.ts";
+import { withoutInvisible } from "../text/invisible.ts";
 import { BUTTON, SAY } from "./copy.ts";
 
 /** A draft's text is read in the chat up to this; a longer one only in the panel. */
@@ -44,13 +45,15 @@ export const shownButtons = (askId: string): InlineKeyboard => new InlineKeyboar
 export const tooLongButtons = (askId: string, approvals: string): InlineKeyboard => new InlineKeyboard().url(BUTTON.review, approvals).text(BUTTON.decline, `no:${askId}`);
 
 const listed = (label: string, values: string[]): string[] => (values.length === 0 ? [] : [`${label}: ${values.map(code).join(", ")}`]);
+const truncated = (text: string): boolean => withoutInvisible(text).replace(/\s+/g, " ").trim().length > lineOf(text).length;
 
 /**
  * The send with its whole draft, or null when the draft does not fit one message: nothing of a draft is left out of what the
  * person reads before a yes.
  */
 export function draftView(ask: AskFacts, draft: DraftView, now: number): string | null {
-	if (draft.cut || draft.text.length > TELEGRAM_DRAFT_CHARS) return null;
+	const headers = [ask.agent, ask.mailbox, draft.from, ...draft.to, ...draft.cc, ...draft.bcc, draft.subject, ...draft.files];
+	if (draft.cut || draft.text.length > TELEGRAM_DRAFT_CHARS || headers.some(truncated)) return null;
 	const lines = [
 		askSummary(ask, now),
 		"",

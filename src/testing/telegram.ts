@@ -19,6 +19,8 @@ export type FakeTelegram = {
 	calls: BotCall[];
 	/** Chats that blocked the bot: a call about one answers 403. */
 	blocked: Set<number>;
+	/** Bot API methods simulated as failing with 500. */
+	fail: Set<string>;
 	/** Each message by its id, as it reads after the last edit. */
 	messages: Map<number, Shown>;
 	of: (method: string) => BotCall[];
@@ -37,6 +39,7 @@ export function fakeTelegram(): FakeTelegram {
 	const fake: FakeTelegram = {
 		calls: [],
 		blocked: new Set(),
+		fail: new Set(),
 		messages: new Map(),
 		of: (method) => fake.calls.filter((call) => call.method === method),
 		last: () => next - 1,
@@ -47,6 +50,7 @@ export function fakeTelegram(): FakeTelegram {
 		const method = url.pathname.split("/").at(-1) ?? "";
 		const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
 		fake.calls.push({ method, body });
+		if (fake.fail.has(method)) return refused(500, "Internal Server Error: simulated failure");
 		const chat = Number(body.chat_id);
 		if (fake.blocked.has(chat)) return refused(403, "Forbidden: bot was blocked by the user");
 		if (method === "getMe") return ok({ id: 1, is_bot: true, first_name: "Mailvalet", username: "mailvalet_test_bot", can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false });
