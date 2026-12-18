@@ -33,10 +33,15 @@ export async function sendNow(server: MailServer, draft: Sendable & { identityId
 /** What is said of a mail that left to some of its recipients only. It names no address: it is kept in the record. */
 export const someRefused = (refused: number, all: number): string => `The mail server refused ${refused} of the ${all} recipients. The mail went to the others.`;
 
-/** The people of the mail a draft answers, when the agent can still read that mail: who a reply-only grant may write to. */
+/**
+ * The people of the mail a draft answers, when the agent can still read that mail: who a reply-only grant may write to. Under
+ * `senderOnly`, its one From only, and only when the mail server passed that sender's DMARC: a Reply-To or Cc widens nothing.
+ */
 export async function answeredOf(server: MailServer, rules: Rules, folders: readonly Folder[], now: number, replyTo: string | null, ownSender: string | undefined): Promise<string[] | null> {
 	if (!replyTo) return null;
-	const [original] = await server.heads([replyTo], needsHeaders(rules));
+	const senderOnly = rules.send?.senderOnly === true;
+	const [original] = await server.heads([replyTo], senderOnly || needsHeaders(rules));
 	if (!original || !readable(rules, original, folders, now, ownSender)) return null;
+	if (senderOnly) return original.verified === true && original.from?.length === 1 ? addressesOf(original.from) : null;
 	return addressesOf(original.from, original.replyTo, original.to, original.cc);
 }

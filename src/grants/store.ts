@@ -2,7 +2,7 @@
 import { maySignIn } from "../auth/allow.ts";
 import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
-import { mayHold } from "../gate/domains.ts";
+import { type Binding, bindingApart, HOLD_COLUMNS, HOLD_JOIN, type HoldEnv, mayHold } from "../domains/hold.ts";
 import { type Held, heldInInbox } from "../gate/scope.ts";
 import { type Mailbox, mailboxColumns } from "../mailboxes/store.ts";
 import { type Level, type Rules, rulesOf } from "./rules.ts";
@@ -62,35 +62,38 @@ export async function setGrants(db: D1Database, userId: string, clientId: string
 	]);
 }
 
-type Row = Mailbox & { level: Level; rulesJson: string; expiresAt: number | null; revision: string; owner: string };
+type Row = Mailbox & Binding & { level: Level; rulesJson: string; expiresAt: number | null; revision: string; owner: string };
 
 /**
  * What a grant opens now: its own level and rules on a connected mailbox; on an agent inbox, held inside it (src/gate/scope.ts),
- * and nothing while GATE_DOMAINS does not give its domain to the person (`owner`, their sign-in address).
+ * and nothing while its binding holds nothing (src/domains/hold.ts).
  */
-export function heldNow(env: Pick<Env, "GATE_DOMAINS" | "MAIL_OUT">, owner: string, box: Pick<Mailbox, "viaId" | "address" | "folderId">, held: Held): Held | null {
+export function heldNow(env: HoldEnv, box: Pick<Mailbox, "userId" | "viaId" | "address" | "folderId">, binding: Binding, held: Held): Held | null {
 	if (!box.viaId) return held;
-	return mayHold(env, box.address, owner) ? heldInInbox(held, box, env.MAIL_OUT !== undefined) : null;
+	const hold = mayHold(env, box, binding);
+	return hold ? heldInInbox(held, box, hold) : null;
 }
 
 /**
  * The agent's mailboxes with what each grant opens now: what every decision about an agent reads (a call, a send that waited, an
  * event, a file link). Not read: a grant past its end time, a grant whose stored rules do not fit (it opens nothing until the
  * person saves it again), every grant of a person whose address left SIGN_IN_ALLOW, and a grant on an agent inbox whose domain
- * GATE_DOMAINS no longer gives that person. A grant on an agent inbox is held inside it (src/gate/scope.ts).
+ * no longer holds it. A grant on an agent inbox is held inside it (src/gate/scope.ts).
  */
-export async function grantedMailboxes(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GATE_DOMAINS" | "MAIL_OUT">, userId: string, clientId: string, now: number): Promise<GrantedMailbox[]> {
+export async function grantedMailboxes(env: Pick<Env, "DB" | "SIGN_IN_ALLOW"> & HoldEnv, userId: string, clientId: string, now: number): Promise<GrantedMailbox[]> {
 	const { results } = await env.DB
 		.prepare(
-			`SELECT ${mailboxColumns("m")}, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt, coalesce(g.revision, '') AS revision, u.email AS owner FROM "grant" g JOIN mailbox_seen m ON m.id = g.mailbox_id JOIN "user" u ON u.id = m.user_id
+			`SELECT ${mailboxColumns("m")}, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt, coalesce(g.revision, '') AS revision, u.email AS owner, ${HOLD_COLUMNS}
+			 FROM "grant" g JOIN mailbox_seen m ON m.id = g.mailbox_id JOIN "user" u ON u.id = m.user_id ${HOLD_JOIN("m")}
 			 WHERE g.user_id = ?1 AND g.client_id = ?2 AND m.user_id = ?1 AND (g.expires_at IS NULL OR g.expires_at > ?3) ORDER BY m.address`,
 		)
 		.bind(userId, clientId, now)
 		.all<Row>();
-	return results.flatMap(({ rulesJson, owner, ...row }) => {
+	return results.flatMap((stored) => {
+		const [{ rulesJson, owner, ...row }, binding] = bindingApart(stored);
 		const rules = rulesOf(rulesJson);
 		if (!rules || !maySignIn(env, owner)) return [];
-		const held = heldNow(env, owner, row, { level: row.level, rules });
+		const held = heldNow(env, row, binding, { level: row.level, rules });
 		return held ? [{ ...row, ...held }] : [];
 	});
 }

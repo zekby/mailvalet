@@ -68,7 +68,7 @@ export const agentRoutes = new Hono<PanelEnv>()
 	.get("/agents/:clientId/grants", query(GRANTS_QUERY), async (c) => {
 		const asked = c.req.valid("query");
 		const user = c.get("user");
-		const found = await grantsPage(c.env.DB, user.id, c.req.param("clientId"), asked.q, asked.page, nowSeconds(), { env: c.env, owner: user.email });
+		const found = await grantsPage(c.env.DB, user.id, c.req.param("clientId"), asked.q, asked.page, nowSeconds(), c.env);
 		return c.json({ ...found, size: GRANTS_PAGE } satisfies GrantsPage);
 	})
 	.get("/agents/:clientId/grants/:mailboxId", async (c) => {

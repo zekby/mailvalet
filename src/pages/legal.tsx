@@ -94,7 +94,7 @@ export function Privacy(props: { env: Env }) {
 							address, a cookie, a link or your IP address.
 						</li>
 					) : null}
-					{props.env.GATE_DOMAINS ? (
+					{props.env.INBOX_DOMAINS ? (
 						<li>
 							<strong>Cloudflare Email Routing</strong> receives the mail of agent inboxes. Mailvalet writes each mail into the mailbox you chose and keeps no
 							copy, only the new mail's id.

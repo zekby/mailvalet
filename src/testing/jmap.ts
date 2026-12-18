@@ -198,6 +198,15 @@ export function fakeJmap(): Fake {
 			const list = fake.folders.map((one) => ({ id: one.id, name: one.name, role: one.role, parentId: one.parentId, totalEmails: fake.mails.filter((mail) => mail.mailboxIds[one.id]).length, unreadEmails: 0 }));
 			return [{ list }];
 		}
+		if (name === "Mailbox/set") {
+			const created: Record<string, { id: string }> = {};
+			for (const [key, made] of Object.entries((args.create ?? {}) as Record<string, { name: string }>)) {
+				const id = `folder${next++}`;
+				fake.folders.push(folder(id, made.name, null));
+				created[key] = { id };
+			}
+			return [{ created }];
+		}
 		if (name === "Identity/get") {
 			if (fake.readOnly === "account") return [{ error: "accountNotSupportedByMethod" }];
 			return [{ list: fake.identities }];

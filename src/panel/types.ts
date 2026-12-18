@@ -16,19 +16,17 @@ import type { Named } from "./queries/names.ts";
 import type { Counted, DayCount, OverviewDays } from "./queries/overview.ts";
 import type { ManagerRow, May, NewManager } from "../manage/keys.ts";
 import type { MailboxAuth, MailProvider, MailSignIn } from "../mailboxes/providers.ts";
-import type { Accept } from "../gate/accept.ts";
-import type { InboxRow } from "../gate/inboxes.ts";
 import type { ACTIVITY_FILTER } from "./routes/activity.ts";
 import type { AGENTS_QUERY, GRANT, GRANTS_QUERY, NEW_AGENT } from "./routes/agents.ts";
 import type { ANSWER, ASKS_QUERY } from "./routes/asks.ts";
 import type { CONNECT, MAILBOXES_QUERY, NAMES_QUERY, SIGN_IN } from "./routes/mailboxes.ts";
-import type { CHANGE_INBOX, NEW_INBOX } from "./routes/inboxes.ts";
 import type { NEW_MANAGER } from "./routes/managers.ts";
 import type { SWITCHES } from "./routes/telegram.ts";
 import type { DraftView } from "../asks/drafts.ts";
 import type { TelegramState } from "../telegram/link.ts";
 
-export type { Accept, InboxRow, ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
+export type * from "./types-inboxes.ts";
+export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
 
 /** Seconds since 1970, as every time in the contract. */
 export type Seconds = number;
@@ -71,16 +69,6 @@ export type GrantsQuery = z.input<typeof GRANTS_QUERY>;
 export type GrantsPage = { rows: GrantRow[]; total: number; page: number; size: number };
 /** GET /agents/:clientId/grants/:mailboxId: what the editor of one grant starts from. `grant` null: no access now. */
 export type GrantPage = { agent: AgentName; mailbox: MailboxView; grant: GrantView | null };
-
-/**
- * GET /inboxes: agent inboxes (src/gate/README.md). `domains`: where this person may make them. `landings`: the connected mailboxes
- * an inbox's mail can land in. `sends`: whether an inbox can send on this copy.
- */
-export type Inboxes = { rows: InboxRow[]; domains: string[]; landings: Named[]; max: number; sends: boolean };
-/** POST /inboxes. `landing`: the id of the connected mailbox its mail is written into. `accept` left out: verified senders only. */
-export type NewInboxBody = z.input<typeof NEW_INBOX>;
-/** PATCH /inboxes/:id: who may write to it. */
-export type InboxBody = z.input<typeof CHANGE_INBOX>;
 
 /** A mailbox's folders and the addresses it sends as, read from the mail server now: what a grant's rules choose from. */
 export type MailboxShape = { folders: { id: string; name: string; role: string | null }[]; addresses: string[] };

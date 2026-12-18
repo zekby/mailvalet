@@ -10,7 +10,7 @@ import { PUBLIC_PAGES, publicPages } from "../src/pages/public.tsx";
 
 const ROOT = join(import.meta.dirname, "..");
 const DEV_VARS = join(ROOT, ".dev.vars");
-const PAGE_VARS = ["PUBLIC_URL", "CONTACT_EMAIL", "OPERATOR", "DAILY_CALLS", "DAILY_CALLS_ALL", "SENTRY_DSN", "GATE_DOMAINS"] as const;
+const PAGE_VARS = ["PUBLIC_URL", "CONTACT_EMAIL", "OPERATOR", "DAILY_CALLS", "DAILY_CALLS_ALL", "SENTRY_DSN", "INBOX_DOMAINS"] as const;
 
 type Vars = Partial<Record<(typeof PAGE_VARS)[number], string>>;
 const config = Bun.JSONC.parse(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8")) as { vars: Vars; analytics_engine_datasets?: { binding: string }[] };

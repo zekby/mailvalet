@@ -12,7 +12,7 @@ export type Consent = (accept: boolean) => Promise<{ url: string }>;
  * error leaves the grants as they were; only a redirect that carries an authorization code lands the grants. When none landed
  * (the mailbox was removed meanwhile), setGrants' batch has ended the sign-in and the agent hears a no.
  */
-export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GATE_DOMAINS" | "MAIL_OUT" | "METRICS">, userId: string, clientId: string, grants: Grant[] | null, consent: Consent, now: number): Promise<string> {
+export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "INBOX_DOMAINS" | "INBOX_SENDING" | "MAIL_OUT" | "METRICS">, userId: string, clientId: string, grants: Grant[] | null, consent: Consent, now: number): Promise<string> {
 	const db = env.DB;
 	if (grants === null) return (await consent(false)).url;
 	if (grants.length === 0) {

@@ -1,6 +1,6 @@
 # Architecture
 
-Mailvalet is one Cloudflare Worker and one D1 database between AI agents (MCP clients) and a person's own mail server: JMAP (RFC 8620, 8621), or IMAP and SMTP.
+One Cloudflare Worker and one D1 database between AI agents (MCP clients) and a person's own mail server: JMAP (RFC 8620, 8621), or IMAP and SMTP.
 
 ```
 agent (MCP client) --HTTPS /mcp--> Worker --JMAP, or IMAP and SMTP over TLS--> the person's mail server
@@ -16,7 +16,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | Path | What it does |
 |---|---|
 | `src/index.ts` | Routes: sign-in, `/consent`, `/panel`, `/api/panel`, `/mcp`, `/mcp/manage`, `/file/:token`; `email` handler. |
-| `src/core/` | `env.ts`, `setup.ts` (503 until set up), `crypto.ts`, `bounded.ts`, `later.ts`, `logs.ts` (Sentry/console), `said.ts`, `shield.ts`, `metrics.ts`. |
+| `src/core/` | `env.ts`, `setup.ts` (503 until set up), `crypto.ts`, `bounded.ts`, `later.ts`, `logs.ts`, `said.ts`, `shield.ts`, `metrics.ts`, DoH `dns.ts`. |
 | `src/auth/` | better-auth `auth.ts`, `allow.ts` (`SIGN_IN_ALLOW`), `session.ts`, pause/delete `account.ts`, `providers.ts`, `mvk_` `agent-keys.ts`. |
 | `src/guards/` | Abuse `limits.ts`, `attempts.ts`, daily call `quota.ts`, daily `sweep.ts`. |
 | `src/mcp/` | `POST /mcp` (`route.ts`), `server.ts`, call gate (`call.ts`), MCP Tasks (`tasks.ts`), `activity.ts`. |
@@ -30,8 +30,9 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/asks/` | Sends waiting for a yes (`store.ts`, `run.ts`, `tasks.ts`). |
 | `src/events/` | MCP Events: polled `received.ts`, webhooks (`hooks.ts`, `watch.ts`). |
 | `src/gate/` | Agent inboxes (`README.md`). |
+| `src/domains/` | Own (proven in DNS) and shared inbox domains (`README.md`). |
 | `src/telegram/` | The person's Telegram chat (`README.md`). |
-| `src/files/` | `get_attachment` readers, loaded on use: `pdf.ts` (`unpdf`, text), `image.ts` (header), `invite.ts` (`ical.js`, not expanded). |
+| `src/files/` | `get_attachment` readers, loaded on use: `pdf.ts` (`unpdf`), `image.ts` (header), `invite.ts` (`ical.js`). |
 | `src/text/` | `clean.ts`, `hidden.ts`, `invisible.ts`, `fence.ts`, sign-in `codes.ts`, draft `markdown.ts`. |
 | `src/panel/` | Panel API (`api.ts`, `types.ts`), `routes/`, D1 `queries/`. The app is `web/`. |
 | `src/pages/` | Static pages (`scripts/pages.ts`), sign-in, consent, `connect.ts` (mailbox sign-in callback). |
@@ -43,10 +44,10 @@ No mail is stored: every read and write goes to the mail server in the call.
 
 - **Person**: owns mailboxes, agents and grants.
 - **Mailbox**: one mail account, connected with an app password or a provider sign-in (XOAUTH2), sealed (AES-256-GCM) to its id (`src/core/crypto.ts`), opened only for a call.
-- **Agent inbox**: a `mailbox` row with `via_id`, landing in a connected mailbox (`src/gate/`).
-- **Agent**: an MCP client. Signs in through OAuth and the consent page, or with a key (`mvk_...`, a SHA-256 hash).
+- **Agent inbox**: a `mailbox` row with `via_id`, landing in a connected mailbox, on an own or shared domain (`src/gate/`).
+- **Agent**: an MCP client. Signs in through OAuth and the consent page, or with a key (`mvk_...`, hashed).
 - **Grant**: what one agent may do in one mailbox: a level, rules, an optional end time.
-- **Manager**: an MCP client for the panel, not mail, with a browser-made key (`mvm_...`, a SHA-256 hash) that looks or manages. No grant.
+- **Manager**: an MCP client for the panel, not mail, with a browser-made key (`mvm_...`, hashed) that looks or manages. No grant.
 
 ## The permission model
 
@@ -58,7 +59,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `ask` | Also send, after the person's yes to each mail. |
 | `full` | Also send without asking, inside the send rules. |
 
-Rules narrow a grant (`RULES`, `src/grants/rules.ts`): folders, senders (`from`), recipients (`to`), recent `days`, sign-in mail (`codes`), moving to `trash` or `junk`, send rules (recipients, answers only, From, 24-hour cap).
+Rules narrow a grant (`RULES`, `src/grants/rules.ts`): folders, senders, recipients, recent `days`, sign-in mail, `trash` or `junk` moves, send rules (recipients, answers only, From, 24-hour cap).
 
 How rules are enforced:
 
@@ -83,19 +84,19 @@ Mail text is treated as hostile:
 - HTML becomes plain text without scripts, styles, pictures and hidden elements (`src/text/clean.ts`, `hidden.ts`); color- or stylesheet-hidden text is not caught.
 - Zero-width and direction characters and Unicode tags are removed. Names, addresses, subjects and file names pass `lineOf`.
 - Every body sits inside a per-answer random fence (`src/text/fence.ts`), marked as data.
-- Draft HTML from agent Markdown escapes raw HTML and turns images into text (`src/text/markdown.ts`): no tracking pixels.
-- PDF text and invite descriptions are fenced, invite fields pass `lineOf`, pictures are never decoded. Invisible PDF text and words in pictures are not caught.
+- Draft HTML from agent Markdown escapes raw HTML; images become text (`src/text/markdown.ts`).
+- PDF text and invite descriptions are fenced, invite fields pass `lineOf`, pictures are never decoded.
 - Other files download as an opaque type via a 10-minute sealed link, checked at each use against grant and mail (`src/mail/files.ts`).
 
 This cannot make `full` safe; levels and send rules bound the harm.
 
 ## Where the password goes
 
-Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames. The person types or approves one exact result. Each login is bound to one HTTPS origin or one IMAP/SMTP pair with ports. IMAP uses TLS on 993; SMTP TLS on 465 or STARTTLS on 587, and must sign in.
+Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames; the person approves one exact result, bound to one HTTPS origin or one IMAP/SMTP pair with ports. IMAP uses TLS on 993; SMTP TLS on 465 or STARTTLS on 587, and must sign in.
 
-A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its fixed IMAP and SMTP hosts, the refresh token and client secret only to its token address (`places.ts`). Its start is a sealed 10-minute cookie. Refreshes compare and swap the bundle; a reconnect mark needs the bundle used and `auth_revision`; drafts count only under the current one.
+A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its fixed IMAP and SMTP hosts, the refresh token and client secret only to its token address (`places.ts`). Refreshes compare and swap the bundle; drafts count only under the current `auth_revision`.
 
-Sender rules need a trusted authserv-id for the login host. `TRUSTED_AUTHSERV_IDS=imap.example.org=mx.example.org` adds pairs, only for receivers that strip inbound headers claiming it (RFC 8601 5). Exchange Online has none (`docs/mailbox-sign-in.md`).
+Sender rules need a trusted authserv-id for the login host; `TRUSTED_AUTHSERV_IDS` adds pairs, only for receivers that strip inbound headers claiming it (RFC 8601 5, `docs/mailbox-sign-in.md`).
 
 ## What is kept
 
@@ -103,6 +104,7 @@ Sender rules need a trusted authserv-id for the login host. `TRUSTED_AUTHSERV_ID
 |---|---|
 | `mailbox` | Address, server URLs, username, sealed app password or token bundle, `auth_revision`; an inbox's landing and folder. |
 | `gate_delivery` | Inbox delivery claims (HMAC, state, mail id). Two days. |
+| `inbox_domain`, `domain_claim`, `domain_operation`, `inbox_binding`, `inbox_reservation` | Inbox domains, DNS proofs, checks, each inbox's domain and pause, retired shared addresses (HMAC). |
 | `grant` | Agent, mailbox, level, rules, end time, revision. |
 | `agent_key` | Key agents: key hash. |
 | `manager` | Managers: name, key hash, permissions, end time. |
@@ -124,12 +126,12 @@ Calls are counted per person and globally (`src/guards/quota.ts`), stopping past
 
 `wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. What a copy is told about itself:
 
-- `vars`: `PUBLIC_URL` (its address, never read from a request), `CONTACT_EMAIL`, `MAIL_FROM`, `SMTP_HOST`, `OPERATOR`; `PDF_TEXT=off`: PDFs as links (Workers Free).
+- `vars`: `PUBLIC_URL` (its address, never read from a request), `CONTACT_EMAIL`, `MAIL_FROM`, `SMTP_HOST`, `OPERATOR`; `PDF_TEXT=off`: PDFs as links (Workers Free); `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`.
 - Worker secrets: `TOKEN_KEY`, `AUTH_SECRET`, `SIGN_IN_ALLOW` (unset: nobody signs in), `SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`, sign-in client values, and mailbox sign-in ones (`docs/mailbox-sign-in.md`).
 
 Without valid `PUBLIC_URL`, `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503.
 
-- **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades. The deploy workflow runs only in the hosted repository.
+- **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades.
 - **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`).
 - **Discovery**: `server.json` (MCP Registry), `/llms.txt`, `/robots.txt`, `/sitemap.xml`.
 - **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`. `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets. Builds end before the Cloudflare token. Then `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`); a copy has none.

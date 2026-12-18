@@ -24,10 +24,14 @@ export type Env = {
 	DAILY_CALLS?: string;
 	DAILY_CALLS_ALL?: string;
 	/**
-	 * The domains this copy takes agent inbox mail for, each with the one person who may make inboxes on it, by their sign-in
-	 * address: `agents.example.com=me@example.com`, comma separated (src/gate/domains.ts). Unset: no agent inboxes.
+	 * Shared domains this copy routes itself, comma separated: anyone who signs in may make a few reply-only agent inboxes on them
+	 * (src/domains/names.ts). Unset: inboxes only on domains people prove as their own.
 	 */
-	GATE_DOMAINS?: string;
+	INBOX_DOMAINS?: string;
+	/** `off`: no new domain and no new agent inbox. Unset: on. */
+	INBOX_PROVISIONING?: string;
+	/** `off`: no agent inbox sends. Unset: on, when MAIL_OUT is bound. */
+	INBOX_SENDING?: string;
 	/** Cloudflare `send_email` binding an agent inbox sends with (src/gate/carrier.ts). Unbound: agent inboxes read and draft only. */
 	MAIL_OUT?: SendEmail;
 	/** Sign-in with a provider: each works once both of its values are set. */

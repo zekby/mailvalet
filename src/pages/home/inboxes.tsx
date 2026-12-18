@@ -1,7 +1,7 @@
-// Agent inboxes (src/gate/README.md), shown only on a copy whose GATE_DOMAINS gives at least one domain. The domains and the people
-// they belong to stay off the page.
+// Agent inboxes (src/gate/README.md), shown only on a copy with a shared domain (INBOX_DOMAINS), where anyone who signs in can make
+// one. The domains stay off the page.
 import type { Env } from "../../core/env.ts";
-import { gateDomains } from "../../gate/domains.ts";
+import { sharedDomains } from "../../domains/names.ts";
 import { Icon } from "../ui/bits.tsx";
 
 const POINTS = [
@@ -10,9 +10,9 @@ const POINTS = [
 	{ icon: "icon-[ph--seal-check]", title: "Only what came to it", body: "Its agents read only mail the gate let in for that address, and write only as it." },
 ];
 
-export const offersInboxes = (env: Pick<Env, "GATE_DOMAINS">): boolean => gateDomains(env).size > 0;
+export const offersInboxes = (env: Pick<Env, "INBOX_DOMAINS">): boolean => sharedDomains(env).length > 0;
 
-export function Inboxes({ env }: { env: Pick<Env, "GATE_DOMAINS"> }) {
+export function Inboxes({ env }: { env: Pick<Env, "INBOX_DOMAINS"> }) {
 	if (!offersInboxes(env)) return null;
 	return (
 		<section class="wrap inboxes reveal" aria-labelledby="inboxes">

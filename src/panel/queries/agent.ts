@@ -1,7 +1,7 @@
 // One agent's page: what it did in the kept days, and the mailboxes it has access to, a page at a time.
 import { ACTIVITY_DAYS, SENT } from "../../mcp/activity.ts";
-import type { Env } from "../../core/env.ts";
 import { type Level, type Rules, rulesOf } from "../../grants/rules.ts";
+import { type Binding, bindingApart, HOLD_COLUMNS, HOLD_JOIN, type HoldEnv } from "../../domains/hold.ts";
 import { AGENT_ROWS, heldNow } from "../../grants/store.ts";
 import { lastDays, type Zone } from "./days.ts";
 import { serverOf } from "./mailboxes.ts";
@@ -60,22 +60,20 @@ export type GrantView = { mailboxId: string; level: Level; rules: Rules; expires
 /**
  * A grant with the mailbox it opens. `problem` `rules`: the stored rules do not fit, so the access opens nothing until the person
  * saves it again; `reconnect`: the mailbox needs its password. `effective`: the level it opens now, which on an agent inbox may be
- * lower than `level` (src/gate/scope.ts: `draft` at most without a carrier, nothing while its domain is not the person's); null:
+ * lower than `level` (src/gate/scope.ts: `draft` at most while it does not send, nothing while its domain does not hold it); null:
  * it opens nothing.
  */
 export type GrantRow = GrantView & { address: string; server: string; problem: "reconnect" | "rules" | null; effective: Level | null };
 
-type Stored = Omit<GrantRow, "rules" | "problem" | "server" | "effective"> & { rulesJson: string; error: string | null; sessionUrl: string; viaId: string | null; folderId: string | null };
-
-/** What decides a grant's `effective` level: the copy's inbox settings and the person's sign-in address. */
-export type Scope = { env: Pick<Env, "GATE_DOMAINS" | "MAIL_OUT">; owner: string };
+type Stored = Omit<GrantRow, "rules" | "problem" | "server" | "effective"> &
+	Binding & { rulesJson: string; error: string | null; sessionUrl: string; viaId: string | null; folderId: string | null };
 
 // ?1 the person, ?2 the agent, ?3 now, ?4 the search ('' for none). A grant past its end time is not read.
-const HELD = `FROM "grant" g JOIN mailbox_seen m ON m.id = g.mailbox_id
+const HELD = `FROM "grant" g JOIN mailbox_seen m ON m.id = g.mailbox_id ${HOLD_JOIN("m")}
 	WHERE g.user_id = ?1 AND g.client_id = ?2 AND m.user_id = ?1 AND (g.expires_at IS NULL OR g.expires_at > ?3) AND (?4 = '' OR instr(lower(m.address), lower(?4)) > 0)`;
 
 /** One page of the mailboxes the agent has access to, by address, and how many fit the search. `page`: the one answered, the last when the one asked for is past the end. */
-export async function grantsPage(db: D1Database, userId: string, clientId: string, q: string, page: number, now: number, scope: Scope): Promise<{ rows: GrantRow[]; total: number; page: number }> {
+export async function grantsPage(db: D1Database, userId: string, clientId: string, q: string, page: number, now: number, env: HoldEnv): Promise<{ rows: GrantRow[]; total: number; page: number }> {
 	const bound = [userId, clientId, now, q];
 	const total = db
 		.prepare(`SELECT count(*) AS n ${HELD}`)
@@ -90,15 +88,16 @@ export async function grantsPage(db: D1Database, userId: string, clientId: strin
 			(
 				await db
 					.prepare(
-						`SELECT m.id AS mailboxId, m.address, m.session_url AS sessionUrl, m.error, m.via_id AS viaId, m.folder_id AS folderId, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt ${HELD} ORDER BY m.address COLLATE NOCASE, m.id LIMIT ?5 OFFSET ?6`,
+						`SELECT m.id AS mailboxId, m.address, m.session_url AS sessionUrl, m.error, m.via_id AS viaId, m.folder_id AS folderId, ${HOLD_COLUMNS}, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt ${HELD} ORDER BY m.address COLLATE NOCASE, m.id LIMIT ?5 OFFSET ?6`,
 					)
 					.bind(...bound, GRANTS_PAGE, offset)
 					.all<Stored>()
 			).results,
 	);
-	const rows = held.rows.map(({ rulesJson, error, sessionUrl, viaId, folderId, ...row }): GrantRow => {
+	const rows = held.rows.map((stored): GrantRow => {
+		const [{ rulesJson, error, sessionUrl, viaId, folderId, ...row }, binding] = bindingApart(stored);
 		const rules = rulesOf(rulesJson);
-		const opens = rules ? heldNow(scope.env, scope.owner, { viaId, address: row.address, folderId }, { level: row.level, rules }) : null;
+		const opens = rules ? heldNow(env, { userId, viaId, address: row.address, folderId }, binding, { level: row.level, rules }) : null;
 		return { ...row, server: serverOf(sessionUrl), rules: rules ?? {}, problem: rules === null ? "rules" : error === "reconnect" ? "reconnect" : null, effective: opens?.level ?? null };
 	});
 	return { rows, total: await total, page: held.page };

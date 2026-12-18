@@ -76,7 +76,7 @@ export function gateView(server: MailServer, inbox: Inbox, key: CryptoKey, carri
 		destroyMails: (ids) => server.destroyMails(ids),
 		send: async (out) => {
 			if (!carrier) throw new MailServerError("method", "This copy of Mailvalet sends no mail from agent inboxes.", "noCarrier");
-			return carrier.send(server, inbox.address, out);
+			return carrier.send(server, out);
 		},
 		organize: (mails, mark, move) => server.organize(mails, mark, move),
 		raw: (id, max) => server.raw(id, max),

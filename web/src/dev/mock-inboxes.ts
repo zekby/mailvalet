@@ -26,7 +26,15 @@ export function inboxAnswer(method: string, path: string, body: unknown): Respon
     const index = inboxes.findIndex((one) => one.id === match![1])
     const inbox = inboxes[index]
     if (!inbox) return gone()
-    if (method === "PATCH") inbox.accept = (body as InboxBody).accept
+    if (method === "PATCH") {
+      const patch = body as InboxBody
+      if (patch.accept !== undefined) inbox.accept = patch.accept
+      if (patch.landing !== undefined) {
+        const landing = mailboxes.find((box) => box.id === patch.landing)
+        if (!landing) return refuse("no_landing", "Pick one of your connected mailboxes for its mail to land in.", 422)
+        inbox.landing = { id: landing.id, address: landing.address }
+      }
+    }
     if (method === "DELETE") inboxes.splice(index, 1)
     return empty()
   }

@@ -24,6 +24,9 @@ jobs:
       - id: install
         run: bun install --frozen-lockfile && bun install --cwd web --frozen-lockfile
       - run: bun run typecheck
+      - name: Bundle the mail libraries as a Worker and run them in workerd
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun scripts/compat/check.ts
       - name: Test against GreenMail over verified TLS
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash "$PWD/scripts/test-mail.sh"

@@ -54,15 +54,14 @@ test("the provider table names each common provider, and Proton as not supported
 	expect(html).toContain('id="providers"');
 });
 
-test("agent inboxes show only when GATE_DOMAINS gives a domain, and never name its owner", async () => {
+test("agent inboxes show only on a copy with a shared domain, and never name it", async () => {
 	const without = await (await publicPages.request("/", {}, env)).text();
 	expect(without).not.toContain('id="inboxes"');
-	const broken = await (await publicPages.request("/", {}, { ...env, GATE_DOMAINS: "not a domain" })).text();
+	const broken = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "not a domain" })).text();
 	expect(broken).not.toContain('id="inboxes"');
-	const withInboxes = await (await publicPages.request("/", {}, { ...env, GATE_DOMAINS: "agents.mail.example=owner@mail.example" })).text();
+	const withInboxes = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "agents.example.org" })).text();
 	expect(withInboxes).toContain('id="inboxes"');
-	expect(withInboxes).not.toContain("owner@mail.example");
-	expect(withInboxes).not.toContain("agents.mail.example");
+	expect(withInboxes).not.toContain("agents.example.org");
 });
 
 test("the gallery's Ask first example shows the waiting note", async () => {

@@ -10,7 +10,7 @@ const INBOX = "inbox1";
 const ADDRESS = "bot@agents.example.com";
 
 async function inboxRig() {
-	const r = await rig(null, {}, { GATE_DOMAINS: `agents.example.com=${USER}@example.com` });
+	const r = await rig(null, {}, { INBOX_DOMAINS: "agents.example.com" });
 	r.jmap.folders.push({ id: "f-bot", name: "Mailvalet-bot-inbo", role: null, parentId: null });
 	r.db.sqlite
 		.prepare(
@@ -18,6 +18,7 @@ async function inboxRig() {
 			 VALUES (?1, ?2, ?3, ?3, 'inbox:' || ?1, '', '', '', ?3, '', 0, 'jmap', ?4, 'f-bot', '{}')`,
 		)
 		.run(INBOX, USER, ADDRESS, r.mailbox);
+	r.db.sqlite.prepare("INSERT INTO inbox_binding (mailbox_id, user_id, shared) VALUES (?1, ?2, 'agents.example.com')").run(INBOX, USER);
 	await setGrants(r.db, USER, AGENT, [{ mailboxId: INBOX, level: "full", rules: {}, expiresAt: null }], NOW);
 	const key = await gateKey(r.env.TOKEN_KEY);
 	const stamp = async (mail: FakeMail, inbox = INBOX) => {
@@ -49,8 +50,8 @@ test("the inbox is listed as itself: its address, its Inbox, no landing mailbox,
 	expect(await r.tools()).not.toContain("send_mail");
 });
 
-test("an inbox on a domain no longer given to its person opens nothing", async () => {
+test("an inbox on a domain the copy no longer shares opens nothing", async () => {
 	const r = await inboxRig();
-	r.env.GATE_DOMAINS = "agents.example.com=someone@example.com";
+	r.env.INBOX_DOMAINS = "other.example.com";
 	expect((await r.call("list_mailboxes")) as object).toEqual({ mailboxes: [] });
 });
