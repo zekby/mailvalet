@@ -1,6 +1,6 @@
-// The Worker: sign-in, the panel and its API, the MCP endpoints of agents and of managers, short-lived file links, and the gate of
-// agent inboxes (Cloudflare Email Routing, src/gate/). The public pages are static files (src/pages/public.tsx); a request for one
-// never reaches this code.
+// The Worker: sign-in, the panel and its API, the MCP endpoints of agents and of managers, short-lived file links, the Telegram
+// webhook, and the gate of agent inboxes (Cloudflare Email Routing, src/gate/). The public pages are static files
+// (src/pages/public.tsx); a request for one never reaches this code.
 import { withSentry } from "@sentry/cloudflare";
 import { Hono } from "hono";
 import { contextStorage } from "hono/context-storage";
@@ -23,6 +23,9 @@ import { failed, notFound } from "./pages/errors.tsx";
 import { panel } from "./pages/panel.ts";
 import { panelApi } from "./panel/api.ts";
 import { sweep } from "./guards/sweep.ts";
+import { ensureBot, telegramOn, WEBHOOK_PATH } from "./telegram/bot.ts";
+import { followAsks } from "./telegram/follow.ts";
+import { telegramWebhook } from "./telegram/webhook.ts";
 
 const app = new Hono<{ Bindings: Env }>();
 // First, before sign-in or an agent is reached: a copy that is not set up says which settings it lacks, by name, and does nothing else.
@@ -54,6 +57,9 @@ app.on(["GET", "DELETE"], "/mcp/manage", (c) => c.text("Method Not Allowed", 405
 
 app.get("/file/:token", (c) => serveFile(c.env, c.req.param("token"), nowSeconds()));
 
+// The person's Telegram chat (src/telegram/README.md): only Telegram, with the webhook's secret, is heard here.
+app.post(WEBHOOK_PATH, telegramWebhook);
+
 app.route("/consent", consent);
 app.route("/connect", connect);
 app.route("/panel", panel);
@@ -71,8 +77,14 @@ export const handlers = {
 	// Awaited, so a run that fails is reported before it ends.
 	scheduled: async (event, env) => {
 		if (notSetUp(env).length > 0) return;
-		if (event.cron === SWEEP_CRON) await sweep(env.DB, nowSeconds()).catch((error: unknown) => logFailure("sweep_failed", error));
-		else await watch(env, nowSeconds()).catch((error: unknown) => logFailure("watch_failed", error));
+		if (event.cron === SWEEP_CRON) {
+			await sweep(env.DB, nowSeconds()).catch((error: unknown) => logFailure("sweep_failed", error));
+			// The bot's webhook and profile, set again each day: a copy that moved or a profile changed in BotFather comes back.
+			if (telegramOn(env)) await ensureBot(env).catch((error: unknown) => logFailure("telegram_setup_failed", error));
+		} else {
+			await watch(env, nowSeconds()).catch((error: unknown) => logFailure("watch_failed", error));
+			await followAsks(env, nowSeconds()).catch((error: unknown) => logFailure("telegram_follow_failed", error));
+		}
 	},
 	// A mail for an agent inbox. A refusal is a permanent SMTP rejection; a throw is a temporary failure the sender tries again.
 	email: async (message, env) => {

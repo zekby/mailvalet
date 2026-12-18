@@ -6,7 +6,7 @@ import { Page } from "./ui/layout.tsx";
 import { dailyCalls } from "../guards/quota.ts";
 import { operatorOf, SOURCE_URL } from "./ui/site.ts";
 
-const UPDATED = "December 17, 2026";
+const UPDATED = "December 18, 2026";
 
 export function Privacy(props: { env: Env }) {
 	const contact = props.env.CONTACT_EMAIL;
@@ -53,6 +53,10 @@ export function Privacy(props: { env: Env }) {
 						through us, kept about a day.
 					</li>
 					<li>
+						<strong>Telegram, if you connect it:</strong> your chat's id and switches, and for each send it told you of, the message's id and when its draft was
+						shown.
+					</li>
+					<li>
 						<strong>A Google or GitHub sign-in:</strong> which account at that provider is yours, so it finds your account again. We ask only for your
 						address and name, keep no picture, and keep none of the provider's tokens: we cannot act in that account.
 					</li>
@@ -61,7 +65,8 @@ export function Privacy(props: { env: Env }) {
 				<h2>Mail we send you</h2>
 				<p>
 					Sign-in codes, a notice when an agent asks to send a mail (naming the agent and the mailbox, never the mail), and a notice when a mailbox's mail server
-					stops taking its app password or sign-in (naming only the mailbox address). Nothing else: no newsletters, no marketing.
+					stops taking its app password or sign-in (naming only the mailbox address). Nothing else: no newsletters, no marketing. With Telegram connected, these
+					notices go there instead.
 				</p>
 
 				<h2>Cookies</h2>
@@ -104,6 +109,9 @@ export function Privacy(props: { env: Env }) {
 					</li>
 					<li>
 						<strong>Our own mail server</strong> sends the sign-in codes and notices.
+					</li>
+					<li>
+						<strong>Telegram</strong>, only if you connect a chat: agent and mailbox names, counts, alerts, and a draft only after Show draft with Approve on.
 					</li>
 					<li>
 						<strong>Google or GitHub</strong>, only if you sign in with one of them. They learn that you signed in to Mailvalet.

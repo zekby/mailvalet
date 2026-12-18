@@ -44,6 +44,10 @@ export function SelfHostSection({ site }: { site: string }) {
 					The secret <code>SIGN_IN_ALLOW</code>: addresses and <code>*@domain</code>, comma separated, or <code>*</code> for anyone. While it is empty nobody can
 					sign in.
 				</li>
+				<li>
+					Optional, the secret <code>TELEGRAM_BOT_TOKEN</code> from BotFather: sends waiting and alerts in a Telegram chat. <code>bun run telegram</code> checks
+					and stores it. The copy sets its own webhook when you connect a chat under Settings; it needs an https <code>PUBLIC_URL</code>.
+				</li>
 			</ul>
 			<p class="callout">
 				<code>TOKEN_KEY</code> seals every stored app password. If you lose it or change it, every mailbox has to be connected again. Keep a copy somewhere safe.

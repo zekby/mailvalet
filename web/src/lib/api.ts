@@ -2,7 +2,7 @@
 import { hc, parseResponse } from "hono/client"
 import { clockZone } from "./time.ts"
 import type { PanelApi } from "../../../src/panel/api.ts"
-import type { ActivityFilter, AgentsQuery, AnswerBody, ApiError, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody } from "../../../src/panel/types.ts"
+import type { ActivityFilter, AgentsQuery, AnswerBody, ApiError, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
 
 const SIGN_IN = "/sign-in"
 
@@ -96,6 +96,9 @@ export const api = {
   newManager: (json: NewManagerBody) => parseResponse(client.managers.$post({ json })),
   removeManager: (id: string) => parseResponse(client.managers[":id"].$delete({ param: { id: seg(id) } })),
   pause: (paused: boolean) => parseResponse(client.pause.$post({ json: { paused } })),
+  telegramLink: () => parseResponse(client.telegram.link.$post()),
+  setTelegram: (json: SwitchesBody) => parseResponse(client.telegram.$put({ json })),
+  unlinkTelegram: () => parseResponse(client.telegram.$delete()),
   deleteAccount: () => parseResponse(client["delete-account"].$post({ json: { sure: true } })),
 }
 

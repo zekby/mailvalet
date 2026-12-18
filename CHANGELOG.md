@@ -11,6 +11,7 @@ All notable changes to Mailvalet are documented here. Upgrade a self-hosted copy
 - A grant editor preset narrows a mailbox grant to one alias (recipient and From rules). It is a preset, not an inbox.
 - Event cursors given to agents are sealed with `TOKEN_KEY`.
 - Migration `0002_addresses.sql`: `mailbox.via_id`, `folder_id`, `accept`, the `mailbox_seen` view and `gate_delivery`.
+- Telegram (`src/telegram/`): link a chat from Settings with a one-use link or QR code. Sends waiting are told there by agent and mailbox name, and Decline works at once. Approve in Telegram is off until turned on with a recent sign-in; then Show draft reads the draft from the mail server, and Send it counts only from that message for 10 minutes. Every send's message is edited down to how it ended. `/status`, `/waiting`, `/pause`, `/resume`, `/lock` (pause and sign out every browser), `/stop`. Alerts: a mailbox to connect again, a new browser sign-in, a manager's change. A notice goes by Telegram when the chat takes it, by email otherwise. One new secret, `TELEGRAM_BOT_TOKEN` (`bun run telegram`, or a step of `bun run setup`); the webhook secret is derived from `TOKEN_KEY`. Migration `0003_telegram.sql`.
 
 ## 0.1.0
 

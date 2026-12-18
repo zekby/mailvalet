@@ -10,6 +10,7 @@ import { ALL_SIGN_UPS_AN_HOUR, everyone } from "../guards/limits.ts";
 import { logFailure } from "../core/logs.ts";
 import { count, type SignUp } from "../core/metrics.ts";
 import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
+import { alertSignIn } from "../telegram/alerts.ts";
 import { formatOtpToken } from "../text/otp-standards.ts";
 import { maySignIn, stillAllowed } from "./allow.ts";
 import { PROVIDERS, type Provider } from "./providers.ts";
@@ -133,6 +134,8 @@ const authOptions = (env: Env, send: Transport | null = mailOn(env) ? smtp(env) 
 			// the account itself. A session keeps who and until when. Where the browser was and what it was are not written down.
 			create: {
 				before: async <S extends { userId: string }>(session: S) => ((await stillAllowed(env, session.userId)) ? { data: { ...session, ipAddress: null, userAgent: null } } : false),
+				// Every new sign-in is told in the person's Telegram chat, with a way to lock the account (src/telegram/alerts.ts).
+				after: async (session: { userId: string }) => later(alertSignIn(env, session.userId, nowSeconds()).catch((error: unknown) => logFailure("telegram_alert_failed", error))),
 			},
 		},
 	},

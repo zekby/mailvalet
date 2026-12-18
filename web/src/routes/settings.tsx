@@ -1,9 +1,10 @@
-// Settings: the switch that pauses every agent, the managers, how the person signs in, and deleting the account.
+// Settings: the switch that pauses every agent, the Telegram chat, the managers, how the person signs in, and deleting the account.
 import { ListSkeleton, LoadError } from "@/components/bits"
 import { ManagersSection } from "@/components/managers/managers-section"
 import { DeleteAccount } from "@/components/settings/delete-account"
 import { SettingsRow, SettingsRows, SettingsSection } from "@/components/settings/section"
 import { SignInMethods } from "@/components/settings/sign-in-methods"
+import { TelegramSection } from "@/components/settings/telegram"
 import { PageHeader } from "@/components/shell"
 import { ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item"
 import { Switch } from "@/components/ui/switch"
@@ -30,6 +31,7 @@ function Settings({ state }: { state: PanelState }) {
           <PauseRow paused={state.paused} />
         </SettingsRows>
       </SettingsSection>
+      <TelegramSection telegram={state.telegram} />
       <ManagersSection />
       <SignInMethods state={state} />
       <DeleteAccount email={state.me.email} />

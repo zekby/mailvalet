@@ -1,6 +1,6 @@
 // What the panel reads from the Worker, cached by TanStack Query. A change invalidates what it touched.
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { ActivityFilter, AgentsQuery, AnswerBody, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody } from "../../../src/panel/types.ts"
+import type { ActivityFilter, AgentsQuery, AnswerBody, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
 import { api, type NameKind, PanelError } from "./api.ts"
 import { clockZone } from "./time.ts"
 
@@ -8,6 +8,7 @@ const STATE_FRESH_MS = 15_000
 const ASKS_POLL_MS = 20_000
 const OVERVIEW_POLL_MS = 60_000
 const SHAPE_FRESH_MS = 60_000
+const LINK_POLL_MS = 3_000
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,6 +35,9 @@ const keys = {
 }
 
 export const usePanelState = (watch = false) => useQuery({ queryKey: keys.state, queryFn: api.state, refetchInterval: watch ? ASKS_POLL_MS : false })
+
+/** The state, asked again every few seconds while a Telegram link waits to be opened. */
+export const useLinkWatch = (watching: boolean) => useQuery({ queryKey: keys.state, queryFn: api.state, refetchInterval: watching ? LINK_POLL_MS : false })
 
 export const useShape = (mailboxId: string, enabled = true) =>
   useQuery({ queryKey: keys.shape(mailboxId), queryFn: () => api.shape(mailboxId), staleTime: SHAPE_FRESH_MS, enabled, retry: false })
@@ -181,4 +185,15 @@ export const useLinkSignIn = () =>
 export function useUnlinkSignIn() {
   const refresh = useRefresh()
   return useMutation({ mutationFn: (provider: Provider) => api.unlinkSignIn(provider), onSuccess: refresh })
+}
+
+export const useTelegramLink = () => useMutation({ gcTime: 0, mutationFn: api.telegramLink })
+
+export function useTelegram() {
+  const client = useQueryClient()
+  const settle = () => client.invalidateQueries({ queryKey: keys.state })
+  return {
+    change: useMutation({ mutationFn: (body: SwitchesBody) => api.setTelegram(body), onSettled: settle }),
+    unlink: useMutation({ mutationFn: api.unlinkTelegram, onSettled: settle }),
+  }
 }
