@@ -7,7 +7,7 @@ import { addUser, createD1, type Shim } from "../testing/d1.ts";
 import { testEnv } from "../testing/mcp.ts";
 import { RESEND_MX, RESEND_TEST_KEY, type ResendFake, resendFake } from "../testing/resend.ts";
 import { checkDomain } from "./check.ts";
-import { openProvider } from "./config.ts";
+import { openProvider, sealCarrier } from "./config.ts";
 import { CLOUDFLARE_MX } from "./providers.ts";
 import { setSending } from "./sending.ts";
 import { setProvider } from "./setup.ts";
@@ -101,4 +101,26 @@ test("Resend failing leaves the check as DNS found it", async () => {
 	expect(checked?.outcome).toBe("verified");
 	expect(checked?.view).toMatchObject({ ownership: "verified", receiving: "ready", sending: "off" });
 	expect(asked(VERIFY)).toBe(0);
+});
+
+test("a concurrent carrier change during a check is not marked ready by the old Resend answer", async () => {
+	await relayWithResend();
+	resend.verified = true;
+	const replacement = await sealCarrier(env, id, { kind: "resend", key: RESEND_TEST_KEY, domainId: "rd2", records: [] });
+	const wrapped = globalThis.fetch;
+	let swapped = false;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+		const response = await wrapped(request);
+		if (!swapped && request.method === "GET" && url.pathname === "/domains/rd1") {
+			swapped = true;
+			db.sqlite.prepare("UPDATE inbox_domain SET carrier_enc = ?2, sending = 'off' WHERE id = ?1").run(id, replacement);
+		}
+		return response;
+	}) as typeof fetch;
+	await checkDomain(env, USER, id, NOW);
+	expect(swapped).toBe(true);
+	expect(sending()).toBe("off");
+	expect((db.sqlite.prepare("SELECT carrier_enc AS sealed FROM inbox_domain WHERE id = ?1").get(id) as { sealed: string }).sealed).toBe(replacement);
 });
