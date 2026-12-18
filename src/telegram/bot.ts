@@ -1,7 +1,7 @@
 // The Telegram bot of this copy: whether it is on, the client every Bot API call goes through, the webhook's secret, and the
 // bot's own profile (webhook, commands, descriptions), which the Worker sets itself.
 import { Bot } from "grammy/web";
-import type { UserFromGetMe } from "grammy/types";
+import type { BotFullInfo } from "grammy/types";
 import { macHolds, macKey, macOf } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { BOT_PROFILE, COMMANDS } from "./copy.ts";
@@ -19,7 +19,7 @@ const SECRET_OF = "secret token";
 export const telegramOn = (env: Pick<Env, "TELEGRAM_BOT_TOKEN" | "PUBLIC_URL">): boolean => Boolean(env.TELEGRAM_BOT_TOKEN) && env.PUBLIC_URL.startsWith("https://");
 
 /** A client for one use. Made anew each time, so it fetches through whatever `fetch` is now (src/server/egress.ts). */
-export const botFor = (env: Env, me?: UserFromGetMe): Bot => new Bot(env.TELEGRAM_BOT_TOKEN ?? "", { botInfo: me, client: { timeoutSeconds: CALL_SECONDS } });
+export const botFor = (env: Env, me?: BotFullInfo): Bot => new Bot(env.TELEGRAM_BOT_TOKEN ?? "", { botInfo: me, client: { timeoutSeconds: CALL_SECONDS } });
 
 /** What Telegram must send in X-Telegram-Bot-Api-Secret-Token: base64url, as Telegram allows. */
 export const webhookSecret = async (env: Env): Promise<string> => macOf(await macKey(env.TOKEN_KEY, SECRET_USE), SECRET_OF);
@@ -28,9 +28,9 @@ export const webhookSecret = async (env: Env): Promise<string> => macOf(await ma
 export const secretHolds = async (env: Env, given: string): Promise<boolean> => given.length > 0 && macHolds(await macKey(env.TOKEN_KEY, SECRET_USE), SECRET_OF, given);
 
 /** Who the bot is, asked of Telegram once per token while this isolate lives. */
-const known = new Map<string, UserFromGetMe>();
+const known = new Map<string, BotFullInfo>();
 
-export async function botInfo(env: Env): Promise<UserFromGetMe> {
+export async function botInfo(env: Env): Promise<BotFullInfo> {
 	const token = env.TELEGRAM_BOT_TOKEN ?? "";
 	const kept = known.get(token);
 	if (kept) return kept;
@@ -47,5 +47,6 @@ export async function ensureBot(env: Env): Promise<string> {
 	await api.setMyCommands(COMMANDS);
 	await api.setMyDescription(BOT_PROFILE.description);
 	await api.setMyShortDescription(BOT_PROFILE.short);
+	if (!me.username) throw new Error("Telegram bot has no username.");
 	return me.username;
 }

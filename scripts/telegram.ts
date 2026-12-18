@@ -21,7 +21,7 @@ export const isBotToken = (token: string): boolean => TOKEN_SHAPE.test(token);
 /** The bot's username, or null when Telegram does not take the token. */
 async function botName(token: string): Promise<string | null> {
 	try {
-		return (await new Bot(token).api.getMe()).username;
+		return (await new Bot(token).api.getMe()).username ?? null;
 	} catch {
 		return null;
 	}
