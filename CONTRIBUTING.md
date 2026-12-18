@@ -6,6 +6,18 @@ Pull requests are welcome. CI (`.github/workflows/ci.yml`) must pass: tests, the
 
 1. `bun run check` (runs `test`, `build:ui`, `build:pages`, `build:web`, `typecheck`).
 2. A change to what an agent may do (`src/grants/rules.ts`, `src/mcp/call.ts`, `src/tools/`) comes with a test in `src/mcp/flow.test.ts` that shows the refusal as well as the yes.
+3. CI runs `bash scripts/test-mail.sh` with Docker and OpenSSL 3 (starts GreenMail on loopback with a temporary TLS certificate). For a separate test server, set `MAIL_TEST_HOST` and `MAIL_TEST_CA` (PEM CA path).
+
+## Run it locally
+
+Requires Bun.
+
+1. `bun install`
+2. Copy `.dev.vars.example` to `.dev.vars`: fill it in (`SIGN_IN_ALLOW=*`) and add `PUBLIC_URL=http://localhost:8787` and `CONTACT_EMAIL=you@example.com`.
+3. `bun run migrate:local`
+4. `bun run build:web`, then `bun run dev` (`http://localhost:8787`). For panel HMR, also run `bun run dev:web` (or `bun run --cwd web dev:mock` for mock data).
+
+Without `SMTP_PASSWORD`, sign-in codes print to the dev server log.
 
 ## Code
 

@@ -132,7 +132,7 @@ export function Terms(props: { env: Env }) {
 			<Article eyebrow={`Updated ${UPDATED}`} icon="icon-[ph--file-text]" heading="Terms" lead={`These terms are between you and ${operatorOf(props.env)}, which runs Mailvalet at ${props.env.PUBLIC_URL}. By signing in you agree to them.`}>
 				<h2>The service</h2>
 				<p>
-					Mailvalet lets AI agents you choose reach mailboxes you connect, within the access you give them. It is free. There is no paid plan. Its source is public
+					Mailvalet lets AI agents you choose reach mailboxes you connect, within the access you give them. Its source is public under AGPL-3.0
 					at
 				</p>
 				<p>
