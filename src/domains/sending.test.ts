@@ -8,7 +8,7 @@ import { MailServerError } from "../mail/server.ts";
 import { addUser, createD1, type Shim } from "../testing/d1.ts";
 import { testEnv } from "../testing/mcp.ts";
 import { RESEND_TEST_KEY, type ResendFake, resendFake } from "../testing/resend.ts";
-import { openCarrier } from "./config.ts";
+import { openCarrier, sealCarrier } from "./config.ts";
 import { dropSending, type Probe, setSending, testSending } from "./sending.ts";
 import { setProvider } from "./setup.ts";
 import { addDomain } from "./store.ts";
@@ -127,4 +127,25 @@ test("going back to this copy's Cloudflare forgets the login, and a domain not y
 	await setSending(env, USER, id, SMTP, NOW, probe);
 	db.sqlite.prepare("UPDATE inbox_domain SET ownership = 'pending' WHERE id = ?1").run(id);
 	expect(await testSending(env, USER, "me@example.com", id, NOW)).toMatchObject({ error: "not_ready" });
+});
+
+test("a concurrent carrier change during a test send is not marked ready by the old send", async () => {
+	resend.verified = false;
+	await setSending(env, USER, id, { kind: "resend", key: RESEND_TEST_KEY }, NOW);
+	const replacement = await sealCarrier(env, id, { kind: "resend", key: RESEND_TEST_KEY, domainId: "rd2", records: [] });
+	const wrapped = globalThis.fetch;
+	let swapped = false;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+		const response = await wrapped(request);
+		if (!swapped && request.method === "POST" && url.pathname === "/emails") {
+			swapped = true;
+			db.sqlite.prepare("UPDATE inbox_domain SET carrier_enc = ?2, sending = 'off' WHERE id = ?1").run(id, replacement);
+		}
+		return response;
+	}) as typeof fetch;
+	expect(await testSending(env, USER, "me@example.com", id, NOW)).toEqual({ sent: true });
+	expect(swapped).toBe(true);
+	expect(state()).toMatchObject({ sending: "off", sealed: replacement });
 });

@@ -23,6 +23,8 @@ export type ResendFake = {
 	down: boolean;
 	/** The status the next send answers with, then 200. */
 	sendFails: number | null;
+	/** Maximum domains returned per `GET /domains` page, to test cursor pagination. */
+	pageSize: number;
 	/** Answers a request to Resend's API; null for any other host. */
 	handle: (request: Request) => Promise<Response> | null;
 };
@@ -37,7 +39,7 @@ const TRACKING = { record: "Tracking", name: "links", type: "CNAME", value: "lin
 const statusOf = (verified: boolean): string => (verified ? "verified" : "pending");
 
 export function resendFake(key = RESEND_TEST_KEY): ResendFake {
-	const fake: ResendFake = { seen: [], domains: [], hooks: new Map(), sent: [], verified: true, receives: true, down: false, sendFails: null, handle: () => null };
+	const fake: ResendFake = { seen: [], domains: [], hooks: new Map(), sent: [], verified: true, receives: true, down: false, sendFails: null, pageSize: 100, handle: () => null };
 	const detail = (one: ResendFake["domains"][number]) => {
 		const receiving = one.capabilities.receiving === "enabled" ? [{ record: "Receiving", name: "", type: "MX", value: RESEND_MX, priority: 10, ttl: "Auto", status: statusOf(fake.receives) }] : [];
 		const sending = one.capabilities.sending === "enabled" ? SENDING.map((record) => ({ ...record, status: statusOf(fake.verified) })) : [];
@@ -46,14 +48,24 @@ export function resendFake(key = RESEND_TEST_KEY): ResendFake {
 		return { object: "domain", id: one.id, name: one.name, status, capabilities: one.capabilities, records: [...receiving, ...sending, TRACKING] };
 	};
 	const capabilitiesOf = (body: Record<string, unknown> | null, base: FakeCapabilities): FakeCapabilities => ({ ...base, ...(body?.capabilities as Partial<FakeCapabilities> | undefined) });
-	const answer = async (request: Request, path: string): Promise<Response> => {
+	const answer = async (request: Request, url: URL): Promise<Response> => {
+		const path = url.pathname;
 		if (fake.down) return refused(500, "Internal server error");
 		if (request.headers.get("authorization") !== `Bearer ${key}`) return refused(401, "API key is invalid");
 		const [, kind, id, more] = path.split("/");
 		const text = request.method === "GET" || request.method === "DELETE" ? "" : await request.text();
 		const body = text ? (JSON.parse(text) as Record<string, unknown>) : null;
 		const domain = fake.domains.find((one) => one.id === id);
-		if (kind === "domains" && !id && request.method === "GET") return Response.json({ object: "list", has_more: false, data: fake.domains.map((one) => ({ id: one.id, name: one.name })) });
+		if (kind === "domains" && !id && request.method === "GET") {
+			const requested = Number(url.searchParams.get("limit"));
+			const size = Number.isFinite(requested) && requested > 0 ? Math.min(requested, fake.pageSize) : fake.pageSize;
+			const after = url.searchParams.get("after");
+			const afterIndex = after ? fake.domains.findIndex((one) => one.id === after) : -1;
+			if (after && afterIndex < 0) return refused(400, "Unknown cursor");
+			const start = afterIndex + 1;
+			const page = fake.domains.slice(start, start + size);
+			return Response.json({ object: "list", has_more: start + page.length < fake.domains.length, data: page.map((one) => ({ id: one.id, name: one.name })) });
+		}
 		if (kind === "domains" && !id && request.method === "POST") {
 			const made = { id: `rd${fake.domains.length + 1}`, name: String(body?.name), capabilities: capabilitiesOf(body, { receiving: "enabled", sending: "enabled" }) };
 			fake.domains.push(made);
@@ -85,7 +97,7 @@ export function resendFake(key = RESEND_TEST_KEY): ResendFake {
 		const url = new URL(request.url);
 		if (url.origin !== "https://api.resend.com") return null;
 		fake.seen.push(`${request.method} ${url.pathname}`);
-		return answer(request, url.pathname);
+		return answer(request, url);
 	};
 	return fake;
 }

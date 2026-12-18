@@ -9,6 +9,7 @@ import type { DnsRecord } from "./config.ts";
 export const RESEND_API = "https://api.resend.com";
 /** Domains read when looking for one by name: Resend's largest page. */
 const LISTED = 100;
+const PAGES_MAX = 20;
 const SAID_MAX = 200;
 
 export type ProviderFault = "provider_refused" | "provider_said" | "provider_down";
@@ -60,7 +61,7 @@ const DOMAIN = z.object({
 	records: z.array(RECORD).max(20).default([]),
 	capabilities: z.object({ sending: z.string().optional(), receiving: z.string().optional() }).optional(),
 });
-const LIST = z.object({ data: z.array(z.object({ id: ID, name: z.string() })).max(LISTED) });
+const LIST = z.object({ data: z.array(z.object({ id: ID, name: z.string() })).max(LISTED), has_more: z.boolean().default(false) });
 const HOOK = z.object({ id: ID, signing_secret: z.string().regex(/^whsec_[A-Za-z0-9+/=]{16,200}$/) });
 const HTTPS = z.url({ protocol: /^https$/ }).max(2000);
 const LINKS = z.discriminatedUnion("supported", [
@@ -102,12 +103,27 @@ async function readDomain(client: Resend, id: string, name: string): Promise<{ s
 	return { status: domain.status, found: { id, records, sends: sendsOf(domain) } };
 }
 
+/** Looks through every page of the person's Resend domains for `name` before creating one. */
+async function findDomain(client: Resend, name: string): Promise<string | null> {
+	let after: string | undefined;
+	for (let page = 0; page < PAGES_MAX; page += 1) {
+		const listed = answerOf(await client.domains.list(after ? { limit: LISTED, after } : { limit: LISTED }), LIST);
+		const found = listed.data.find((one) => one.name.toLowerCase() === name);
+		if (found) return found.id;
+		if (!listed.has_more) return null;
+		const last = listed.data.at(-1)?.id;
+		if (!last || last === after) throw new ProviderError("provider_down", "Resend answered in a shape this copy does not read.");
+		after = last;
+	}
+	throw new ProviderError("provider_down", "Resend listed more domains than this copy searches.");
+}
+
 /** The domain in the person's Resend account, made when it is not there, set to `capabilities`. */
 export async function resendDomain(key: string, name: string, capabilities: Capabilities): Promise<ResendDomain> {
 	const client = clientOf(key);
-	const known = answerOf(await client.domains.list({ limit: LISTED }), LIST).data.find((one) => one.name.toLowerCase() === name);
-	const id = known ? known.id : answerOf(await client.domains.create({ name, capabilities }), z.object({ id: ID })).id;
-	if (known) answerOf(await client.domains.update({ id, capabilities }), z.object({ id: ID }));
+	const knownId = await findDomain(client, name);
+	const id = knownId ?? answerOf(await client.domains.create({ name, capabilities }), z.object({ id: ID })).id;
+	if (knownId) answerOf(await client.domains.update({ id, capabilities }), z.object({ id: ID }));
 	return (await readDomain(client, id, name)).found;
 }
 

@@ -110,7 +110,11 @@ export async function testSending(env: Env, userId: string, to: string, id: stri
 		await record(env.DB, id, "sending", "test_failed", now);
 		return { error: "failed", said: error instanceof MailServerError ? error.message : "The carrier did not say whether the mail left." };
 	}
-	await env.DB.prepare("UPDATE inbox_domain SET sending = 'ready', revision = ?2 WHERE id = ?1 AND sending = 'off' AND carrier <> 'cloudflare'").bind(id, randomId(REVISION_BYTES)).run();
+	if (row.carrier !== "cloudflare" && row.carrierSealed !== null) {
+		await env.DB.prepare("UPDATE inbox_domain SET sending = 'ready', revision = ?2 WHERE id = ?1 AND sending = 'off' AND carrier = ?3 AND carrier_enc = ?4")
+			.bind(id, randomId(REVISION_BYTES), row.carrier, row.carrierSealed)
+			.run();
+	}
 	await record(env.DB, id, "sending", "test_sent", now);
 	return { sent: true };
 }

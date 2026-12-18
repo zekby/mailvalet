@@ -123,3 +123,16 @@ test("a domain whose mail already goes elsewhere is told so, with a subdomain fo
 	expect((await domainView(env, USER, id, true))?.apexConflict).toBeNull();
 	expect((await domainView(env, USER, apex.id))?.apexConflict).toBeNull();
 });
+
+test("Resend pagination: a domain beyond the first page is found and updated instead of created again", async () => {
+	resend.pageSize = 2;
+	resend.domains.push(
+		{ id: "rd1", name: "first.example.net", capabilities: { receiving: "enabled", sending: "disabled" } },
+		{ id: "rd2", name: "second.example.net", capabilities: { receiving: "enabled", sending: "disabled" } },
+		{ id: "rd3", name: NAME, capabilities: { receiving: "disabled", sending: "disabled" } },
+	);
+	expect(await setProvider(env, USER, id, { provider: "resend", key: RESEND_TEST_KEY }, NOW)).toEqual({ secret: null });
+	expect(resend.domains.length).toBe(3);
+	expect(resend.domains[2]?.capabilities).toEqual({ receiving: "enabled", sending: "disabled" });
+	expect(resend.seen).toContain("PATCH /domains/rd3");
+});
