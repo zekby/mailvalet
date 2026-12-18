@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { type Fixture, fixture, NOW, standIn } from "../../scripts/compat/fixture.ts";
 import { checkMail, type Verdict } from "./dkim.ts";
 import type { MailHead } from "./model.ts";
-import { CHECK_BYTES_MAX, CHECKS_AT_ONCE, CHECKS_MAX, passedFrom, senderChecks, sharedLookups } from "./sender-check.ts";
+import { CHECK_BYTES_MAX, CHECKS_AT_ONCE, CHECKS_MAX, LOOKUPS_A_CHECK, passedFrom, senderChecks, sharedLookups } from "./sender-check.ts";
 import { MailServerError, type MailServer } from "./server.ts";
 
 const SHOP = "orders@shop.example.com";
@@ -111,10 +111,19 @@ test("the address checked must be the one the server read: another of the domain
 test("past its budget a piece of work reads no more whole mails", async () => {
 	const whole: Whole = Object.fromEntries(Array.from({ length: CHECKS_MAX + 2 }, (_, at) => [`m${at}`, mail.signed]));
 	const { check, reads } = checksOf(whole);
+	expect(check.room()).toBe(CHECKS_MAX);
+	expect(await check([head("m0"), head("m0", [])])).toEqual([true, false]);
+	expect(check.room()).toBe(CHECKS_MAX - 1);
 	const verified = await check(Object.keys(whole).map((id) => head(id)));
 	expect(verified.slice(0, CHECKS_MAX).every(Boolean)).toBe(true);
 	expect(verified.slice(CHECKS_MAX)).toEqual([false, false]);
 	expect(reads).toHaveLength(CHECKS_MAX);
+	expect(check.room()).toBe(0);
+});
+
+test("a mail's check asks DNS at most its own share: past it the mail is unverified", async () => {
+	expect(passedFrom(await checkMail(mail.signed, NOW, { passOnly: true, lookups: LOOKUPS_A_CHECK }))).toBe(SHOP);
+	expect(passedFrom(await checkMail(mail.signed, NOW, { passOnly: true, lookups: 1 }))).toBeNull();
 });
 
 test("DNS of a piece of work asks each question once and no more than its budget; past it a key is not read and nothing passes", async () => {

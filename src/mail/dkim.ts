@@ -55,14 +55,17 @@ export type Signed = { domain: string; result: string; aligned: boolean };
  */
 export type Verdict = { dkim: Signed[]; dmarc: string; domain: string | null; from: string[]; fromFields: number; fromSyntax: string; lookups: number };
 
-/** `ask`: how DNS is asked, shared by a piece of work. `passOnly`: only a pass matters, so DMARC is not asked when no signature passed. */
-export type Checking = { ask?: Asker; passOnly?: boolean };
+/**
+ * `ask`: how DNS is asked, shared by a piece of work. `passOnly`: only a pass matters, so DMARC is not asked when no signature passed.
+ * `lookups`: DNS questions this mail may ask.
+ */
+export type Checking = { ask?: Asker; passOnly?: boolean; lookups?: number };
 
 /** The verdict for one raw mail at `now`; null when the mail is too large to check. */
-export async function checkMail(raw: string | Uint8Array, now: Date, { ask = lookup, passOnly = false }: Checking = {}): Promise<Verdict | null> {
+export async function checkMail(raw: string | Uint8Array, now: Date, { ask = lookup, passOnly = false, lookups = LOOKUPS_MAX }: Checking = {}): Promise<Verdict | null> {
 	const bytes = typeof raw === "string" ? Buffer.from(raw) : Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
 	if (bytes.byteLength > RAW_BYTES_MAX) return null;
-	const resolver = resolverOf(LOOKUPS_MAX, ask);
+	const resolver = resolverOf(lookups, ask);
 	const dkim = await dkimVerify(bytes, { resolver, minBitLength: KEY_BITS_MIN, maxSignatures: SIGNATURES_MAX, curTime: now });
 	const passing = dkim.results.filter((one) => one.status.result === "pass" && one.signingDomain);
 	const signed = dkim.results.map((one) => ({ domain: one.signingDomain ?? "", result: one.status.result, aligned: Boolean(one.status.aligned) }));

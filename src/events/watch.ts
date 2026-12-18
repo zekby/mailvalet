@@ -12,6 +12,7 @@ import { failed, type Held, heldNow } from "./held.ts";
 import { argumentsOf, liveHooks } from "./hooks.ts";
 import { eventsOf, HOOKED, INBOX } from "./model.ts";
 import { retries } from "./retry.ts";
+import { newsWithin } from "./room.ts";
 
 /** Mailboxes looked into in one run. */
 export const MAILBOXES_A_RUN = 20;
@@ -30,11 +31,22 @@ type Listener = Held & { asked: string };
 /** A list of ids as one bound value. */
 const NOT_IN = "NOT IN (SELECT value FROM json_each(?1))";
 
-/** One mailbox: looks into each listened folder and emits what came, each event open to the webhooks whose grant shows the mail. */
+/** A mailbox's folders in the order of this run: another comes first each minute. */
+export function foldersInTurn(folderIds: readonly string[], now: number): string[] {
+	const sorted = [...folderIds].sort();
+	const start = Math.floor(now / MINUTE_SECONDS) % Math.max(sorted.length, 1);
+	return [...sorted.slice(start), ...sorted.slice(0, start)];
+}
+
+/**
+ * One mailbox: looks into each listened folder and emits what came, each event open to the webhooks whose grant shows the mail.
+ * Folders whose mail is checked for a sender rule share what the run can check: each in turn takes an even part of what is left,
+ * so a folder with much new mail leaves the others theirs, and one past the room keeps its cursor for the next run.
+ */
 async function look(env: Env, listeners: Listener[], cursors: Map<string, string>, now: number): Promise<void> {
 	const { hooked, allowed } = eventsFor(env);
 	const first = listeners[0] as Listener;
-	await withServer(env, first.box, async (server) => {
+	await withServer(env, first.box, async (server, room) => {
 		const shape = await server.shape();
 		const byFolder = new Map<string, Listener[]>();
 		for (const one of listeners) {
@@ -46,9 +58,16 @@ async function look(env: Env, listeners: Listener[], cursors: Map<string, string
 				if (!(error instanceof Limit)) throw error;
 			}
 		}
-		for (const [folderId, heard] of byFolder) {
-			const came = await server.news(folderId, cursors.get(`${first.box.id} ${folderId}`) ?? null, PAGE);
-			const heads = await server.heads(came.ids, heard.some((one) => needsHeaders(one.box.rules)));
+		const withHeaders = (folderId: string): boolean => (byFolder.get(folderId) ?? []).some((one) => needsHeaders(one.box.rules));
+		const order = foldersInTurn([...byFolder.keys()], now);
+		let sharing = order.filter(withHeaders).length;
+		for (const folderId of order) {
+			const heard = byFolder.get(folderId) as Listener[];
+			const checked = withHeaders(folderId);
+			const share = checked ? Math.ceil(room() / sharing) : PAGE;
+			if (checked) sharing -= 1;
+			const came = await newsWithin(server, folderId, cursors.get(`${first.box.id} ${folderId}`) ?? null, PAGE, share);
+			const heads = await server.heads(came.ids, checked);
 			const started = Date.now();
 			const seen = heard.map((one) => {
 				const shield = new Tally();

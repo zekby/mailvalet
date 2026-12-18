@@ -1,6 +1,6 @@
 // Whole mails of a shop that signs its mail, as the fake JMAP server (jmap.ts) gives them to `raw`, and the shop's DNS over HTTPS
 // answers: what a sender rule checks on a mailbox whose server's results Mailvalet does not trust (src/mail/sender-check.ts).
-import { fixture, type Records, standIn } from "../../scripts/compat/fixture.ts";
+import { fixture, fixturesBy, type Records, standIn } from "../../scripts/compat/fixture.ts";
 import { DOH } from "../core/dns.ts";
 import type { Address } from "../mail/model.ts";
 import type { Fake } from "./jmap.ts";
@@ -18,6 +18,9 @@ export async function shopMail(): Promise<ShopMail> {
 	const mail = await fixture(SIGNED_AT);
 	return { ...mail, unsigned: mail.signed.slice(mail.signed.indexOf("From: Shop <")) };
 }
+
+/** The shop's mail as sent from `orders@` each of `domains`, each signed for its own domain, and their records. */
+export const mailsFrom = (domains: readonly string[]): Promise<{ signed: string[]; records: Records }> => fixturesBy(domains, SIGNED_AT);
 
 /**
  * `put`: the whole mail the server gives for a mail id, and the size it claims (its own by default). `reads`: how many whole mails

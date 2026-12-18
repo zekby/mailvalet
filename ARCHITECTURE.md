@@ -76,7 +76,7 @@ How rules are enforced:
 ## Tasks and events
 
 - **Task**: a waiting send for hosts with MCP tasks (`ask` id; `tasks/cancel` withdraws it).
-- **Event**: new mail in a folder, as ids behind the reading gate and `readable`. `mail.received` is polled (sealed cursors); `mail.received.webhook` posts by the minute cron, re-checking the grant (`watch.ts`), for an hour unless renewed.
+- **Event**: new mail in a folder, as ids behind the reading gate and `readable`. `mail.received` is polled (sealed cursors); `mail.received.webhook` posts by the minute cron, re-checking the grant (`watch.ts`), for an hour unless renewed. Each lists what it can check (`room.ts`).
 
 ## Mail text and prompt injection
 

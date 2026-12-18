@@ -19,22 +19,29 @@ import type { Mailbox } from "./store.ts";
 
 type Login = Pick<Mailbox, "id" | "kind" | "address" | "name" | "sessionUrl" | "apiUrl" | "downloadUrl" | "accountId" | "smtpUrl" | "username" | "auth" | "secretEnc" | "authRevision" | "serverId" | "viaId" | "folderId">;
 
+/** How many more mails read with headers the piece of work can check for a sender rule; unbounded where it checks none. */
+export type Room = () => number;
+const UNBOUNDED: Room = () => Number.POSITIVE_INFINITY;
+/** The server for one piece of work, and its room. */
+type Opened = { server: MailServer; room: Room };
+
 const IMAPS_PORT = 993;
 
 /**
  * The server, with every mail read with its headers marked by whether its sender is verified: by the mailbox's own server, in an
  * Authentication-Results under an authserv-id `trusted` for the host signed in at; where none is trusted, by Mailvalet's own DKIM
  * and DMARC check of the whole mail (src/mail/sender-check.ts). The mark is made here because here is where it is known whose
- * results count. Mail read without headers, wanted by no sender rule, is never checked: no whole mail is read for it.
+ * results count. Mail read without headers, wanted by no sender rule, is never checked: no whole mail is read for it. With the
+ * server comes its room for checks.
  */
-function marking(server: MailServer, trusted: readonly string[], atOnce: number): MailServer {
+function marking(server: MailServer, trusted: readonly string[], atOnce: number): Opened {
 	const checks = trusted.length === 0 ? senderChecks(server, atOnce) : null;
 	const marked = async <M extends MailHead>(mails: readonly M[], withHeaders: boolean): Promise<M[]> => {
 		if (!checks || !withHeaders) return mails.map((mail) => ({ ...mail, verified: senderVerified(mail.headers, addressesOf(mail.from), trusted) }));
 		const passed = await checks(mails);
 		return mails.map((mail, at) => ({ ...mail, verified: passed[at] === true }));
 	};
-	return {
+	const wrapped: MailServer = {
 		shape: () => server.shape(),
 		counts: () => server.counts(),
 		search: async (query) => {
@@ -55,6 +62,7 @@ function marking(server: MailServer, trusted: readonly string[], atOnce: number)
 		makeFolder: (name) => server.makeFolder(name),
 		close: () => server.close(),
 	};
+	return { server: wrapped, room: checks?.room ?? UNBOUNDED };
 }
 
 /**
@@ -86,17 +94,17 @@ async function protocolOf(env: Env, box: Login): Promise<MailServer> {
  * The mailbox's mail server for one piece of work: the password or token is opened here, for that work, and kept nowhere. An agent
  * inbox gets its landing server as the inbox sees it (src/gate/view.ts): its folder, its address, and only the mail the gate stamped.
  */
-async function serverOf(env: Env, box: Login): Promise<MailServer> {
+async function serverOf(env: Env, box: Login): Promise<Opened> {
 	const server = await protocolOf(env, box);
-	if (box.viaId) return gateView(server, { id: box.id, address: box.address, name: box.name, folderId: box.folderId }, await gateKey(env.TOKEN_KEY), carrierOf(env, box));
+	if (box.viaId) return { server: gateView(server, { id: box.id, address: box.address, name: box.name, folderId: box.folderId }, await gateKey(env.TOKEN_KEY), carrierOf(env, box)), room: UNBOUNDED };
 	return marking(server, trustOf(new URL(box.sessionUrl).hostname, env.TRUSTED_AUTHSERV_IDS), CHECKS_AT_ONCE[box.kind]);
 }
 
-/** Runs `work` on the mailbox's mail server and ends what it opened, however the work ended. */
-export async function withServer<T>(env: Env, box: Login, work: (server: MailServer) => Promise<T>): Promise<T> {
-	const server = await serverOf(env, box);
+/** Runs `work` on the mailbox's mail server and ends what it opened, however the work ended. `room`: see `Room`. */
+export async function withServer<T>(env: Env, box: Login, work: (server: MailServer, room: Room) => Promise<T>): Promise<T> {
+	const { server, room } = await serverOf(env, box);
 	try {
-		return await work(server);
+		return await work(server, room);
 	} finally {
 		await server.close().catch(() => undefined);
 	}

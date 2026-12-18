@@ -31,7 +31,7 @@ A sender rule (`from`) shows a mail only when its sender passed DMARC. Where the
 
 - It reads the whole mail from the mailbox's server and checks its DKIM signatures and the From domain's DMARC policy over DNS over HTTPS. SPF is not checked (only the receiving server saw the sending address), so DMARC passes only through an aligned DKIM signature.
 - The mail must be at most 1 MiB, with one From address, the same one the server's own reading of the mail names. DMARC must say `pass`: none, fail and temporary errors keep the mail hidden.
-- One call checks at most 10 mails and asks DNS at most 24 questions, each once. Mail past that stays hidden in that call: search with fewer results or narrower words.
+- One call checks at most 10 mails, each with at most 10 DNS questions, every question asked once (100 at most). Mail past that stays hidden in that call: search with fewer results or narrower words. A poll or a webhook run lists no more new mail than it can check, and tells the rest in the next one.
 - Keys are those published at the time of the check: an old mail whose key was replaced no longer passes.
 
 Folder rules need no sender check. An Outlook inbox rule can move mail of those senders to its own folder, and a folder rule then shows all of it, larger and older mail too.
