@@ -71,7 +71,9 @@ test("a host that is no host name, a refused login and a server that does not an
 
 test("a login the server refuses at a send stops the domain's sending, and is no reconnect of a mailbox", async () => {
 	await setSending(env, USER, id, SMTP, NOW, probe);
-	const config = await openCarrier(env, id, state().sealed);
+	const sealed = state().sealed;
+	if (!sealed) throw new Error("not kept");
+	const config = await openCarrier(env, id, sealed);
 	if (config?.kind !== "smtp") throw new Error("not kept");
 	const seen: SmtpLogin[] = [];
 	const refusing: Submit = async (login) => {
@@ -79,7 +81,7 @@ test("a login the server refuses at a send stops the domain's sending, and is no
 		throw Object.assign(new Error("Invalid login"), { code: "EAUTH", responseCode: 535 });
 	};
 	const out = { from: "bot@agents.example.com", to: ["a@shop.example"], cc: [], bcc: [], subject: "Hi", text: "Hello", html: null, headers: {}, files: [] };
-	const failed = await smtpTransport(env, id, config, refusing)
+	const failed = await smtpTransport(env, id, config, sealed, refusing)
 		.send(out)
 		.catch((error: unknown) => error);
 	expect(failed).toBeInstanceOf(MailServerError);
@@ -87,6 +89,14 @@ test("a login the server refuses at a send stops the domain's sending, and is no
 	expect(seen[0]?.smtp.host).toBe("smtp.example.com");
 	expect(state().sending).toBe("off");
 	expect(db.sqlite.prepare("SELECT outcome FROM domain_operation WHERE domain_id = ?1 ORDER BY id DESC LIMIT 1").get(id)).toEqual({ outcome: "refused" });
+	// Refusal of a replaced login leaves the newer ready carrier on.
+	await setSending(env, USER, id, { ...SMTP, password: "next-password" }, NOW, probe);
+	const stale = await smtpTransport(env, id, config, sealed, refusing)
+		.send(out)
+		.catch((error: unknown) => error);
+	expect(stale).toMatchObject({ fault: "method", type: "carrierRefused" });
+	expect(state().sending).toBe("ready");
+	expect(db.sqlite.prepare("SELECT count(*) AS n FROM domain_operation WHERE domain_id = ?1 AND outcome = 'refused'").get(id)).toEqual({ n: 1 });
 });
 
 test("a Resend key must reach the domain in that account; the test mail goes to the person and sets sending ready", async () => {

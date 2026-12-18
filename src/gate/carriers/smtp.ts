@@ -37,7 +37,7 @@ const mailOf = (message: Outbound): SendMailOptions => ({
 /** A refusal of the domain's own login, told as one: a `refused` fault would ask the person to reconnect the landing mailbox. */
 export const carrierRefused = (said: string): MailServerError => new MailServerError("method", said, "carrierRefused", "Set the domain's sending again in the panel.");
 
-export function smtpTransport(env: Pick<Env, "DB" | "PUBLIC_URL">, domainId: string, config: SmtpConfig, submit: Submit = submitting): Transport {
+export function smtpTransport(env: Pick<Env, "DB" | "PUBLIC_URL">, domainId: string, config: SmtpConfig, sealed: string, submit: Submit = submitting): Transport {
 	const login = smtpLogin(env, config);
 	return {
 		send: async (message) => {
@@ -47,7 +47,7 @@ export function smtpTransport(env: Pick<Env, "DB" | "PUBLIC_URL">, domainId: str
 				const fault = faultOf(error);
 				if (!(fault instanceof MailServerError)) throw new MailServerError("unreachable", "The domain's SMTP server did not say whether the mail left.");
 				if (fault.fault !== "refused") throw fault;
-				await sendingRefused(env.DB, domainId, nowSeconds());
+				await sendingRefused(env.DB, domainId, "smtp", sealed, nowSeconds());
 				throw carrierRefused("The domain's SMTP server did not take its login.");
 			}
 		},

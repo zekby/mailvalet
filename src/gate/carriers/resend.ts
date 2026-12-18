@@ -12,7 +12,7 @@ import { carrierRefused } from "./smtp.ts";
 const SENT = z.object({ id: z.string().min(1).max(200) });
 const TOO_MANY = 429;
 
-export function resendTransport(env: Pick<Env, "DB">, domainId: string, key: string): Transport {
+export function resendTransport(env: Pick<Env, "DB">, domainId: string, key: string, sealed: string): Transport {
 	return {
 		send: async (message) => {
 			const said = await clientOf(key).emails.send({
@@ -32,7 +32,7 @@ export function resendTransport(env: Pick<Env, "DB">, domainId: string, key: str
 			} catch (error) {
 				if (!(error instanceof ProviderError) || error.code === "provider_down") throw new MailServerError("unreachable", "Resend did not say whether the mail left.");
 				if (error.code === "provider_said") throw new MailServerError("method", "Resend did not send the mail.", "carrier", error.message);
-				await sendingRefused(env.DB, domainId, nowSeconds());
+				await sendingRefused(env.DB, domainId, "resend", sealed, nowSeconds());
 				throw carrierRefused("Resend did not take the domain's key.");
 			}
 			return [];

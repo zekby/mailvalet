@@ -66,10 +66,10 @@ async function routeOf(env: Pick<Env, "DB" | "INBOX_DOMAINS">, inboxId: string):
 /** The way out for a route; null when it has none on this copy (no MAIL_OUT, or settings that do not open). */
 export async function transportOf(env: Env, route: Route): Promise<Transport | null> {
 	if (route.carrier === "cloudflare") return env.MAIL_OUT ? cloudflareTransport(env.MAIL_OUT) : null;
-	if (!route.domainId) return null;
+	if (!route.domainId || !route.sealed) return null;
 	const config = await openCarrier(env, route.domainId, route.sealed);
-	if (config?.kind === "smtp" && route.carrier === "smtp") return smtpTransport(env, route.domainId, config);
-	if (config?.kind === "resend" && route.carrier === "resend") return resendTransport(env, route.domainId, config.key);
+	if (config?.kind === "smtp" && route.carrier === "smtp") return smtpTransport(env, route.domainId, config, route.sealed);
+	if (config?.kind === "resend" && route.carrier === "resend") return resendTransport(env, route.domainId, config.key, route.sealed);
 	return null;
 }
 

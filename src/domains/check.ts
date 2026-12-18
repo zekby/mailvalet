@@ -136,9 +136,9 @@ async function outcomeOf(env: CheckEnv, row: Stored, now: number): Promise<Outco
 		await db
 			.prepare(
 				`UPDATE inbox_domain SET receiving = ?2, revision = ?3, sending = CASE WHEN sending = 'suspended' THEN 'suspended' WHEN carrier <> 'cloudflare' THEN sending
-				 WHEN ?2 = 'ready' AND provider = 'cloudflare' THEN 'ready' ELSE 'off' END WHERE id = ?1`,
+				 WHEN ?2 = 'ready' AND provider = 'cloudflare' THEN 'ready' ELSE 'off' END WHERE id = ?1 AND ownership = 'verified' AND provider = ?4 AND config_enc IS ?5`,
 			)
-			.bind(row.id, receiving, randomId(REVISION_BYTES))
+			.bind(row.id, receiving, randomId(REVISION_BYTES), row.provider, row.sealed)
 			.run();
 	}
 	await refreshResend(env, row);
