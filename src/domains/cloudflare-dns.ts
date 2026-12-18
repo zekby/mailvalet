@@ -69,20 +69,29 @@ export function planAt(wants: readonly DnsRecord[], found: readonly ZoneRecord[]
 		if (same) used.add(same.id);
 		return !same;
 	});
-	const plan: Plan = { writes: [], clashes: [] };
+	const writes: Write[] = [];
+	const toAdd: DnsRecord[] = [];
 	for (const want of left) {
 		const ours = found.find((one) => !used.has(one.id) && one.comment === MARK);
 		if (ours) {
 			used.add(ours.id);
-			plan.writes.push({ change: ours.id, to: want });
-			continue;
+			writes.push({ change: ours.id, to: want });
+		} else {
+			toAdd.push(want);
 		}
-		const others = found.filter((one) => !used.has(one.id));
-		const clash = want.type === "TXT" ? isSpf(want.value) && others.some((one) => isSpf(txtOf(one.content))) : others.length > 0;
-		if (clash) plan.clashes.push(want);
-		else plan.writes.push({ add: want });
 	}
-	return plan;
+	const extra = found.filter((one) => !used.has(one.id));
+	const first = wants[0];
+	if (first && extra.length > 0) {
+		if (first.type === "TXT") {
+			const spf = wants.find((one) => isSpf(one.value));
+			if (spf && extra.some((one) => isSpf(txtOf(one.content)))) return { writes: [], clashes: [spf] };
+		} else {
+			return { writes: [], clashes: [first] };
+		}
+	}
+	for (const want of toAdd) writes.push({ add: want });
+	return { writes, clashes: [] };
 }
 
 /** The plan for every record in `wants`, read from the zone one type and name at a time. Reads only. */

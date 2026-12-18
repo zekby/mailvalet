@@ -55,7 +55,7 @@ export async function literalRules(cf: Cloudflare, zoneId: string): Promise<numb
 export const scriptThere = async (cf: Cloudflare, accountId: string, script: string): Promise<boolean> =>
 	(await foundOr(cf({ path: `/accounts/${accountId}/workers/scripts/${script}/subdomain`, need: "workers" }, z.unknown()))) !== null;
 
-/** Uploads the relay as the domain's Worker with its door and secret, and keeps it off workers.dev: Email Routing is its only way in. */
+/** Uploads the relay as the domain's Worker with its door and secret. */
 export async function uploadRelay(cf: Cloudflare, accountId: string, script: string, inbound: string, secret: string): Promise<void> {
 	const metadata = {
 		main_module: MODULE,
@@ -69,6 +69,10 @@ export async function uploadRelay(cf: Cloudflare, accountId: string, script: str
 	form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
 	form.append(MODULE, new Blob([RELAY_SCRIPT], { type: "application/javascript+module" }), MODULE);
 	await cf({ method: "PUT", path: `/accounts/${accountId}/workers/scripts/${script}`, form, need: "workers" }, z.unknown());
+}
+
+/** Keeps the relay Worker off workers.dev: Email Routing is its only way in. */
+export async function disableWorkersDev(cf: Cloudflare, accountId: string, script: string): Promise<void> {
 	await cf({ method: "POST", path: `/accounts/${accountId}/workers/scripts/${script}/subdomain`, json: { enabled: false, previews_enabled: false }, need: "workers" }, z.unknown());
 }
 

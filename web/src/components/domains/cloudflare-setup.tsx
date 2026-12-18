@@ -94,12 +94,16 @@ function Done({ view, kind, done }: { view: DomainView; kind: CloudflareSetupKin
 export function CloudflareSetup({ view, kind }: { view: DomainView; kind: CloudflareSetupKind }) {
   const [token, setToken] = useState("")
   const [done, setDone] = useState<DomainCloudflareSet | null>(null)
+  const [confirmSaid, setConfirmSaid] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const setup = useCloudflareSetup()
   if (done) return <Done view={view} kind={kind} done={done} />
   const typed = token.trim()
   const zone = apexOf(view.name) ?? view.name
-  const asked = setup.error instanceof PanelError && setup.error.code === "catch_all_in_use"
-  const run = (replaceCatchAll: boolean) =>
+  const asked = confirmSaid !== null
+  const run = (replaceCatchAll: boolean) => {
+    setFailed(null)
+    setConfirmSaid(null)
     setup.mutate(
       { id: view.id, body: { token: typed, setup: kind, replaceCatchAll } },
       {
@@ -108,10 +112,22 @@ export function CloudflareSetup({ view, kind }: { view: DomainView; kind: Cloudf
           setup.reset()
           setDone(answer)
         },
+        onError: (error) => {
+          setup.reset()
+          if (!replaceCatchAll && error instanceof PanelError && error.code === "catch_all_in_use") {
+            setConfirmSaid(saidOf(error))
+            return
+          }
+          setToken("")
+          setFailed(saidOf(error))
+        },
       }
     )
+  }
   const keep = () => {
     setToken("")
+    setConfirmSaid(null)
+    setFailed(null)
     setup.reset()
   }
   return (
@@ -140,7 +156,11 @@ export function CloudflareSetup({ view, kind }: { view: DomainView; kind: Cloudf
           spellCheck={false}
           className="font-mono"
           value={token}
-          onChange={(event) => setToken(event.target.value)}
+          onChange={(event) => {
+            setToken(event.target.value)
+            if (failed) setFailed(null)
+            if (confirmSaid) setConfirmSaid(null)
+          }}
         />
         <FieldDescription>
           <LockIcon className="mr-1 inline size-3 align-[-1px]" />
@@ -162,11 +182,11 @@ export function CloudflareSetup({ view, kind }: { view: DomainView; kind: Cloudf
             </>
           }
         >
-          {saidOf(setup.error)} Mail to addresses with a rule of their own keeps its way.
+          {confirmSaid} Mail to addresses with a rule of their own keeps its way.
         </ToneAlert>
-      ) : setup.isError ? (
+      ) : failed ? (
         <ToneAlert tone="bad" title="Not set up">
-          {saidOf(setup.error)}
+          {failed}
         </ToneAlert>
       ) : null}
       {asked ? null : (

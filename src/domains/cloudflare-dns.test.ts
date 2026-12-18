@@ -2,7 +2,7 @@
 // a record that is not Mailvalet's, the same setup again writing nothing, Mailvalet's own record changed, another MX refused before
 // anything is written, a CNAME never proxied, and the permissions the token link fills in.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { Env } from "../core/env.ts";
+import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { CF_TOKEN, type CloudflareFake, cloudflareFake, type FakeRecord } from "../testing/cloudflare.ts";
 import { addUser, createD1 } from "../testing/d1.ts";
 import { testEnv } from "../testing/mcp.ts";
@@ -47,7 +47,7 @@ afterEach(() => {
 
 const setUp = (): Promise<CloudflareSet> => setUpCloudflare(env, USER, id, CLOUDFLARE_BODY.parse({ token: CF_TOKEN, setup: "records" }), NOW);
 const want = (type: DnsRecord["type"], name: string, value: string, priority: number | null = null): DnsRecord => ({ type, name, value, priority, purpose: "sending" });
-const held = (key: string, type: string, name: string, content: string, priority?: number): ZoneRecord => ({ id: key.repeat(32), type, name, content, priority, comment: null });
+const held = (key: string, type: string, name: string, content: string, priority?: number, comment: string | null = null): ZoneRecord => ({ id: key.repeat(32), type, name, content, priority, comment });
 
 test("records: the proof and Resend's MX added beside a TXT that is not Mailvalet's, then verified and ready; again, nothing written", async () => {
 	const other: FakeRecord = { id: "o".repeat(32), type: "TXT", name: `_mailvalet.${NAME}`, content: '"other-verify=1"', comment: null };
@@ -81,6 +81,20 @@ test("a plan keeps what holds, adds beside records not Mailvalet's, and never a 
 	expect(planAt([cname], [held("a", "CNAME", "x.example.com", "elsewhere.example.net")])).toEqual({ writes: [], clashes: [cname] });
 	const mx = [want("MX", "example.com", "mx1.example.net", 1), want("MX", "example.com", "mx2.example.net", 2)];
 	expect(planAt(mx, [held("a", "MX", "example.com", "mx1.example.net.", 1)])).toEqual({ writes: [{ add: mx[1] as DnsRecord }], clashes: [] });
+});
+
+test("a plan checks conflicting records even when desired records match or update ours", () => {
+	const mx = want("MX", "example.com", "mx1.example.net", 1);
+	const other = held("b", "MX", "example.com", "other.example.net.", 5);
+	expect(planAt([mx], [held("a", "MX", "example.com", "mx1.example.net.", 1), other])).toEqual({ writes: [], clashes: [mx] });
+	expect(planAt([mx], [held("a", "MX", "example.com", "old.example.net.", 1, MARK), other])).toEqual({ writes: [], clashes: [mx] });
+	const spf = want("TXT", "send.example.com", "v=spf1 include:amazonses.com ~all");
+	expect(planAt([spf], [held("a", "TXT", "send.example.com", '"v=spf1 include:amazonses.com ~all"'), held("b", "TXT", "send.example.com", '"v=spf1 include:_spf.google.com ~all"')])).toEqual({ writes: [], clashes: [spf] });
+});
+
+test("records renews an expired pending claim before writing its proof", async () => {
+	const done = await setUpCloudflare(env, USER, id, CLOUDFLARE_BODY.parse({ token: CF_TOKEN, setup: "records" }), NOW + 4 * DAY_SECONDS);
+	expect(done).toMatchObject({ outcome: "verified", view: { ownership: "verified" } });
 });
 
 test("a CNAME is written DNS only, and a long TXT value as strings of 255", async () => {

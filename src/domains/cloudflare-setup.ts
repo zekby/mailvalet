@@ -12,15 +12,15 @@ import type { Env } from "../core/env.ts";
 import { checkDomain, type Outcome } from "./check.ts";
 import { type Cloudflare, CloudflareError, type CloudflareFault, cloudflareWith, type Zone, zoneOf } from "./cloudflare-api.ts";
 import { planRecords, recordsAt, writeRecords } from "./cloudflare-dns.ts";
-import { catchAllOf, enableRouting, literalRules, relayScript, routingOn, scriptThere, sendAllTo, uploadRelay } from "./cloudflare-relay.ts";
+import { catchAllOf, disableWorkersDev, enableRouting, literalRules, relayScript, routingOn, scriptThere, sendAllTo, uploadRelay } from "./cloudflare-relay.ts";
 import { CLOUDFLARE_SETUPS, tokensPage } from "./cloudflare-token.ts";
-import type { DnsRecord } from "./config.ts";
+import { type DnsRecord, openProvider } from "./config.ts";
 import { AGENTS_LABEL } from "./conflict.ts";
 import { apexOf } from "./names.ts";
 import { record } from "./operations.ts";
 import { CLOUDFLARE_MX } from "./providers.ts";
 import { type Owned, ownedDomain, SECRET_BYTES, storeProvider } from "./setup.ts";
-import { type DomainView, domainView, relayEndpoint } from "./store.ts";
+import { type DomainView, domainView, relayEndpoint, renewClaim } from "./store.ts";
 
 /** A Cloudflare API token as the dashboard makes it. */
 const TOKEN = /^[A-Za-z0-9_-]{32,200}$/;
@@ -60,8 +60,16 @@ function clashOf(clashes: readonly DnsRecord[]): Refused | null {
 	return refused(code, `Cloudflare holds other records at ${named}. Mailvalet changes only its own: remove those first, or use another name.`);
 }
 
-const ownershipOf = async (env: Env, userId: string, id: string): Promise<DnsRecord[]> =>
-	(await domainView(env, userId, id))?.records.filter((one) => one.purpose === "ownership") ?? [];
+/** Reads the domain's view, renewing an expired pending claim first so the proof written matches what verify checks. */
+async function freshView(env: Env, userId: string, id: string, now: number): Promise<DomainView | null> {
+	const view = await domainView(env, userId, id);
+	if (!view) return null;
+	if (view.ownership === "pending" && view.claimEndsAt !== null && view.claimEndsAt <= now) {
+		await renewClaim(env.DB, id, now);
+		return domainView(env, userId, id);
+	}
+	return view;
+}
 
 /** The relay: the zone, its mail exchangers, Email Routing, the catch-all, the Worker and the proof read first; then written. */
 async function relayOf(env: Env, cf: Cloudflare, userId: string, row: Owned, replace: boolean, now: number): Promise<Done | Refused> {
@@ -81,12 +89,16 @@ async function relayOf(env: Env, cf: Cloudflare, userId: string, row: Owned, rep
 	if ((catchAll === "forward" || catchAll === "worker") && !replace) return refused("catch_all_in_use", CATCH_ALL_SAID[catchAll](row.name));
 	const rules = await literalRules(cf, zone.id).catch(() => 0);
 	await scriptThere(cf, zone.account.id, script);
-	const plan = await planRecords(cf, zone.id, await ownershipOf(env, userId, row.id));
+	const view = await freshView(env, userId, row.id, now);
+	if (!view) return GONE;
+	const plan = await planRecords(cf, zone.id, view.records.filter((one) => one.purpose === "ownership"));
 	const clash = clashOf(plan.clashes);
 	if (clash) return clash;
-	const secret = randomId(SECRET_BYTES);
+	const existing = row.provider === "relay" ? await openProvider(env, row.id, row.sealed) : null;
+	const secret = existing?.kind === "relay" ? existing.secret : randomId(SECRET_BYTES);
 	await uploadRelay(cf, zone.account.id, script, relayEndpoint(env, row.id), secret);
-	if (!(await storeProvider(env, userId, row, "relay", { kind: "relay", secret }, now))) return GONE;
+	if (existing?.kind !== "relay" && !(await storeProvider(env, userId, row, "relay", { kind: "relay", secret }, now))) return GONE;
+	await disableWorkersDev(cf, zone.account.id, script);
 	if (!routing) await enableRouting(cf, zone.id, zone.name);
 	if (catchAll !== "ours") await sendAllTo(cf, zone.id, script);
 	return { script, wrote: await writeRecords(cf, zone.id, plan.writes), literalRules: rules, tokens: tokensPage(zone.account.id) };
@@ -96,10 +108,10 @@ async function relayOf(env: Env, cf: Cloudflare, userId: string, row: Owned, rep
 const routedMx = (row: Owned, one: DnsRecord): boolean => one.type === "MX" && (row.provider === "relay" || row.provider === "cloudflare");
 
 /** The records the domain needs now, read against the zone first; then written. */
-async function recordsIn(env: Env, cf: Cloudflare, userId: string, row: Owned): Promise<Done | Refused> {
+async function recordsIn(env: Env, cf: Cloudflare, userId: string, row: Owned, now: number): Promise<Done | Refused> {
 	const zone = await zoneFor(cf, row.name);
 	if ("error" in zone) return zone;
-	const view = await domainView(env, userId, row.id);
+	const view = await freshView(env, userId, row.id, now);
 	if (!view) return GONE;
 	const plan = await planRecords(cf, zone.id, view.records.filter((one) => !routedMx(row, one)));
 	const clash = clashOf(plan.clashes);
@@ -113,7 +125,7 @@ export async function setUpCloudflare(env: Env, userId: string, id: string, body
 	const cf = cloudflareWith(body.token);
 	let done: Done | Refused;
 	try {
-		done = body.setup === "relay" ? await relayOf(env, cf, userId, row, body.replaceCatchAll, now) : await recordsIn(env, cf, userId, row);
+		done = body.setup === "relay" ? await relayOf(env, cf, userId, row, body.replaceCatchAll, now) : await recordsIn(env, cf, userId, row, now);
 	} catch (error) {
 		if (!(error instanceof CloudflareError)) throw error;
 		done = refused(error.code, error.message);

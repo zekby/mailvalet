@@ -2,7 +2,7 @@
 // domain's own, off workers.dev, Email Routing and the catch-all, the proof, then verified; and each refusal before anything is
 // written. The token goes to the API only and is kept nowhere.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { Env } from "../core/env.ts";
+import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { CF_ACCOUNT, CF_TOKEN, type CloudflareFake, cloudflareFake } from "../testing/cloudflare.ts";
 import { addUser, createD1, type Shim } from "../testing/d1.ts";
 import { testEnv } from "../testing/mcp.ts";
@@ -160,4 +160,28 @@ test("a token refused, a permission missing, or no zone for the name stops the s
 	expect(cf.writes).toEqual([]);
 	expect(everything()).not.toContain("x".repeat(40));
 	expect(CLOUDFLARE_BODY.safeParse({ token: "short", setup: "relay" }).success).toBe(false);
+});
+
+test("relay renews an expired pending claim before writing its proof", async () => {
+	const id = await added("example.com");
+	const done = await setUpCloudflare(env, USER, id, CLOUDFLARE_BODY.parse({ token: CF_TOKEN, setup: "relay" }), NOW + 4 * DAY_SECONDS);
+	expect(done).toMatchObject({ outcome: "verified", view: { ownership: "verified", receiving: "ready" } });
+});
+
+test("failing subdomain disable keeps the stored and live relay secrets matched", async () => {
+	const id = await added("example.com");
+	const base = globalThis.fetch;
+	globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		const req = new Request(input, init);
+		if (req.method === "POST" && req.url.endsWith("/subdomain")) {
+			return Response.json({ success: false, errors: [{ code: 500, message: "boom" }], messages: [], result: null }, { status: 500 });
+		}
+		return base(req);
+	}) as typeof fetch;
+	expect(await setUp(id, "relay")).toHaveProperty("error");
+	const first = await secretOf(id);
+	expect(cf.scripts.get("mailvalet-relay-example-com")?.metadata.bindings[1]?.text).toBe(first);
+	expect(await setUp(id, "relay")).toHaveProperty("error");
+	expect(await secretOf(id)).toBe(first);
+	expect(cf.scripts.get("mailvalet-relay-example-com")?.metadata.bindings[1]?.text).toBe(first);
 });
