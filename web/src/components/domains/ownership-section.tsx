@@ -10,12 +10,22 @@ import type { DomainView } from "../../../../src/panel/types.ts"
 
 const OWN_LABEL = "_mailvalet"
 
-/** A change of provider or carrier changes the records, so links found before it are asked again. */
-const scopeOf = (view: DomainView): string => `${view.provider}:${view.carrier}:${view.records.length}`
+/** A change of provider, credentials or DNS records invalidates setup links found before it. */
+function scopeOf(view: DomainView): string {
+  const changes = view.checks
+    .filter((one) => one.kind === "provider")
+    .map((one) => `${one.outcome}:${one.at}`)
+    .join(",")
+  const records = view.records
+    .map((one) => `${one.purpose}:${one.type}:${one.name}:${one.value}:${one.priority ?? ""}`)
+    .join("|")
+  return `${view.id}:${view.provider}:${view.carrier}:${changes}:${records}`
+}
 
 export function OwnershipSection({ view }: { view: DomainView }) {
   const { button, result } = useCheckNow(view.id)
   const proof = view.records.filter((record) => record.purpose === "ownership")
+  const scope = scopeOf(view)
   return (
     <Section
       id="own"
@@ -46,7 +56,7 @@ export function OwnershipSection({ view }: { view: DomainView }) {
         Some DNS hosts add the domain to the name for you. There, type only{" "}
         <code className="rounded-[5px] bg-muted px-1.5 py-px font-mono text-xs text-foreground">{OWN_LABEL}</code>
       </p>
-      <ConnectTool id={view.id} scope={scopeOf(view)} />
+      <ConnectTool key={scope} id={view.id} scope={scope} />
       <Tool
         plain
         icon={RefreshCwIcon}
