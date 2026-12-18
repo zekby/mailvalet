@@ -1,8 +1,8 @@
-// Setting how an own domain gets its mail (README.md, Providers): this copy's Cloudflare, the person's relay Worker, their Resend
-// account, or this copy's MTA. A relay gets a new secret, shown once; setting the relay again turns the old one away. Resend gets
-// the domain made in that account, receiving there and sending too when Resend is also its carrier, and a webhook to this copy. A
-// new provider resets receiving until the next check, and stops sending through this copy's Cloudflare, which only a `cloudflare`
-// domain uses.
+// Setting how an own domain gets its mail (README.md, Providers): the person's relay Worker, their Resend account, this copy's
+// Cloudflare (INBOX_COPY_ROUTING on), or this copy's MTA. No one sets `none`, the state a new domain starts in. A relay gets a new
+// secret, shown once; setting the relay again turns the old one away. Resend gets the domain made in that account, receiving there
+// and sending too when Resend is also its carrier, and a webhook to this copy. A new provider resets receiving until the next
+// check, and stops sending through this copy's Cloudflare, which only a `cloudflare` domain uses.
 import * as z from "zod";
 import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";

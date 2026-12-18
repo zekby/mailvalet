@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import * as z from "zod";
 import { nowSeconds } from "../../core/env.ts";
 import { checkDomain } from "../../domains/check.ts";
-import { CARRIERS, DOMAINS_MAX, provisioningOn, providersOn, SHARED_INBOXES_MAX, SHARED_RECIPIENTS_A_DAY, sharedDomains } from "../../domains/names.ts";
+import { carriersOn, DOMAINS_MAX, provisioningOn, providersOn, SHARED_INBOXES_MAX, SHARED_RECIPIENTS_A_DAY, sharedDomains } from "../../domains/names.ts";
 import { releaseProvider } from "../../domains/setup.ts";
 import { addDomain, domainsOf, domainView, dropDomain } from "../../domains/store.ts";
 import { sweepAgents } from "../../grants/store.ts";
@@ -27,7 +27,7 @@ export const domainRoutes = new Hono<PanelEnv>()
 			rows,
 			shared: sharedDomains(c.env),
 			providers: providersOn(c.env),
-			carriers: [...CARRIERS],
+			carriers: carriersOn(c.env),
 			provisioning: provisioningOn(c.env),
 			limits: { domains: DOMAINS_MAX, sharedInboxes: SHARED_INBOXES_MAX, sharedRecipientsADay: SHARED_RECIPIENTS_A_DAY },
 		} satisfies Domains);

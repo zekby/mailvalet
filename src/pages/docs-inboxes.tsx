@@ -45,8 +45,11 @@ export function InboxesSection() {
 							<td>Your own Resend key. Mailvalet sets the domain and a signed webhook up there, and fetches each mail again from Resend.</td>
 						</tr>
 						<tr>
-							<td>This copy's Cloudflare</td>
-							<td>The domain on the Cloudflare account that runs this copy, with Email Routing sending it to the Worker.</td>
+							<td>Same Cloudflare account</td>
+							<td>
+								The domain on the Cloudflare account that runs this copy, with Email Routing sending it to the Worker. Offered where the copy sets{" "}
+								<code>INBOX_COPY_ROUTING</code> to <code>on</code>.
+							</td>
 						</tr>
 						<tr>
 							<td>This copy's mail server</td>
@@ -56,7 +59,7 @@ export function InboxesSection() {
 				</table>
 			</div>
 			<p>
-				Its inboxes send through this copy's Cloudflare sending (for a domain on this copy's Cloudflare, where the copy has it), your own SMTP login (TLS on 465, or STARTTLS on 587, only to the host you
+				Its inboxes send through the same Cloudflare account (for a domain whose mail comes in through it, where the copy has it), your own SMTP login (TLS on 465, or STARTTLS on 587, only to the host you
 				type), or your Resend key. A login or key the server turns down stops the domain's sending until you set it again. Mail that comes in by your relay,
 				Resend or a mail server has its DKIM and DMARC checked by Mailvalet before it is written.
 			</p>

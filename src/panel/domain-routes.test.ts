@@ -29,13 +29,23 @@ afterEach(() => {
 
 type View = { id: string; provider: string; endpoint: string | null; apexConflict: unknown; sending: string };
 
-test("a domain is added with its apex hint, set to a relay whose secret is told once, and its sending set and dropped", async () => {
+test("a copy with INBOX_COPY_ROUTING on offers its own Cloudflare as a provider and a carrier", async () => {
+	w = world({ INBOX_COPY_ROUTING: "on" });
 	const cookie = await signIn(w, EMAIL);
 	const list = (await (await w.ask("/api/panel/domains", { headers: { cookie } })).json()) as { providers: string[]; carriers: string[] };
 	expect(list).toMatchObject({ providers: ["cloudflare", "relay", "resend"], carriers: ["cloudflare", "smtp", "resend"] });
+});
+
+test("a domain is added with no provider and its apex hint, set to a relay whose secret is told once, and its sending set and dropped", async () => {
+	const cookie = await signIn(w, EMAIL);
+	const list = (await (await w.ask("/api/panel/domains", { headers: { cookie } })).json()) as { providers: string[]; carriers: string[] };
+	expect(list).toMatchObject({ providers: ["relay", "resend"], carriers: ["smtp", "resend"] });
 	const added = await w.ask("/api/panel/domains", json(cookie, "POST", { name: "example.com" }));
 	const view = (await added.json()) as View;
+	expect(view).toMatchObject({ provider: "none", endpoint: null });
 	expect(view.apexConflict).toEqual({ hosts: ["mx.mailhost.net"], suggest: "agents.example.com" });
+	expect((await w.ask(`/api/panel/domains/${view.id}/provider`, json(cookie, "PUT", { provider: "cloudflare" }))).status).toBe(422);
+	expect((await w.ask(`/api/panel/domains/${view.id}/provider`, json(cookie, "PUT", { provider: "none" }))).status).toBe(400);
 	const set = await w.ask(`/api/panel/domains/${view.id}/provider`, json(cookie, "PUT", { provider: "relay" }));
 	const told = (await set.json()) as { view: View; secret: string };
 	expect(told.secret.length).toBeGreaterThanOrEqual(32);

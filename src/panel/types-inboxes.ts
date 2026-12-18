@@ -4,7 +4,7 @@ import type * as z from "zod";
 import type { Outcome } from "../domains/check.ts";
 import type { Connect, ConnectLink } from "../domains/connect.ts";
 import type { Hold } from "../domains/hold.ts";
-import type { CarrierKind, DomainProvider } from "../domains/names.ts";
+import type { CarrierKind, ChosenProvider, DomainProvider } from "../domains/names.ts";
 import type { SENDING_BODY, SendingError, Tested } from "../domains/sending.ts";
 import type { PROVIDER_BODY, ProviderSetError } from "../domains/setup.ts";
 import type { ApexConflict, DnsRecord, DomainCheck, DomainRow, DomainView, Ownership, Receiving, Sending } from "../domains/store.ts";
@@ -14,7 +14,7 @@ import type { Named } from "./queries/names.ts";
 import type { NEW_DOMAIN } from "./routes/domains.ts";
 import type { CHANGE_INBOX, NEW_INBOX } from "./routes/inboxes.ts";
 
-export type { Accept, ApexConflict, CarrierKind, DnsRecord, DomainCheck, DomainProvider, DomainRow, DomainView, Hold, InboxRow, Ownership, Receiving, Sending };
+export type { Accept, ApexConflict, CarrierKind, ChosenProvider, DnsRecord, DomainCheck, DomainProvider, DomainRow, DomainView, Hold, InboxRow, Ownership, Receiving, Sending };
 
 /**
  * GET /inboxes: the person's agent inboxes (src/gate/README.md). `domains`: the domains the person may make one on now, the copy's
@@ -36,14 +36,14 @@ export type NewInboxError = "provisioning_off" | "bad_address" | "not_your_domai
 export type Domains = {
 	rows: DomainRow[];
 	shared: string[];
-	providers: DomainProvider[];
+	providers: ChosenProvider[];
 	carriers: CarrierKind[];
 	provisioning: boolean;
 	limits: { domains: number; sharedInboxes: number; sharedRecipientsADay: number };
 };
 /**
  * POST /domains answers the new domain's DomainView: the records to add at its DNS host, and `apexConflict` when its mail already
- * goes elsewhere. It starts on `cloudflare`; PUT /domains/:id/provider sets another. Then POST /domains/:id/verify.
+ * goes elsewhere. It starts on `none`; PUT /domains/:id/provider sets how its mail comes in. Then POST /domains/:id/verify.
  */
 export type NewDomainBody = z.input<typeof NEW_DOMAIN>;
 export type NewDomainError = "provisioning_off" | "bad_name" | "shared" | "yours" | "too_many";

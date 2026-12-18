@@ -54,6 +54,8 @@ SMTP_PASSWORD=
 # sign in with (Basic password or Bearer). Both set, or the `mta` provider and /api/inbound/mta are off.
 # INBOX_MX=mx1.example.com,mx2.example.com
 # GATE_HOOK_KEY=
+# Cloudflare only: own domains on this copy's Cloudflare account may take its Email Routing and MAIL_OUT. Unset: off.
+# INBOX_COPY_ROUTING=on
 
 # Docker and the standalone server only, in .env. Behind a reverse proxy: the one header it writes the visitor's address in,
 # like x-forwarded-for (its last entry counts) or x-real-ip. Without it, the address of the connection is used.

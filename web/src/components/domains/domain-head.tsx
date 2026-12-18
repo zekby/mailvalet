@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { saidOf } from "@/lib/api"
 import { useAddDomain, useRemoveDomain } from "@/lib/domain-queries"
-import { ownershipSays, OWNERSHIP, RECEIVING, receivingSays, type Said, sendingSays, sendingState } from "@/lib/domain-words"
+import { ownershipSays, OWNERSHIP, receivingSays, receivingState, type Said, sendingSays, sendingState } from "@/lib/domain-words"
 import { many } from "@/lib/numbers"
 import { dateOf } from "@/lib/time"
 import type { DomainView } from "../../../../src/panel/types.ts"
@@ -46,7 +46,7 @@ type Stop = { id: string; key: string; icon: LucideIcon; said: Said; says: strin
 function Stops({ view }: { view: DomainView }) {
   const stops: Stop[] = [
     { id: "own", key: "Ownership", icon: ShieldCheckIcon, said: OWNERSHIP[view.ownership], says: ownershipSays(view) },
-    { id: "in", key: "Receiving", icon: InboxIcon, said: RECEIVING[view.receiving], says: receivingSays(view) },
+    { id: "in", key: "Receiving", icon: InboxIcon, said: receivingState(view), says: receivingSays(view) },
     { id: "out", key: "Sending", icon: SendIcon, said: sendingState(view), says: sendingSays(view) },
   ]
   return (

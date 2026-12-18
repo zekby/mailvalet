@@ -1,5 +1,6 @@
 // The made-up own domains of `bun run dev:mock` (mock-domains.ts answers for them): one ready on a relay with SMTP, one waiting on
-// Resend, one lapsed whose SMTP login was turned down, and a shared domain. Adding northwind.studio or rivers.family itself, rather
+// Resend, one just added with no way in chosen, one lapsed on the same Cloudflare account whose SMTP login was turned down, and a
+// shared domain. The copy offers no routing of its own here (INBOX_COPY_ROUTING off), as the hosted one. Adding northwind.studio or rivers.family itself, rather
 // than the subdomain the Add domain page suggests, shows the warning of mail that goes elsewhere.
 import type { DnsRecord, DomainCheck, DomainRow, Domains, Hold } from "../../../src/panel/types.ts"
 import { DAY, now } from "./mock-data.ts"
@@ -29,6 +30,7 @@ export const domains: Mock[] = [
   { id: "dm_resend", name: "bots.northwind.studio", provider: "resend", carrier: "resend", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: at(7200), token: "Zt4wPq8sNc1R", tries: 0, checks: [
     { kind: "provider", outcome: "resend", at: at(7200) },
   ] },
+  { id: "dm_new", name: "mail.harbor.dev", provider: "none", carrier: "cloudflare", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: at(600), token: "Qe8nVd2pHs6T", tries: 0, checks: [] },
   { id: "dm_old", name: "old-project.dev", provider: "cloudflare", carrier: "smtp", ownership: "lapsed", receiving: "failing", sending: "suspended", verifiedAt: at(90 * DAY), checkedAt: at(DAY), createdAt: at(120 * DAY), token: "Lr7bYe3uWd5K", tries: 0, checks: [
     { kind: "check", outcome: "lapsed", at: at(DAY) },
     { kind: "check", outcome: "record_missing", at: at(2 * DAY) },
@@ -51,7 +53,7 @@ export function holdOf(address: string, paused: boolean): Hold | null {
 /** The records the domain needs, as src/domains/providers.ts makes them. */
 export function recordsOf(domain: Mock): DnsRecord[] {
   const proof: DnsRecord = { type: "TXT", name: `_mailvalet.${domain.name}`, value: `mailvalet-verify=${domain.token}`, priority: null, purpose: "ownership" }
-  const hosts = domain.provider === "resend" ? ["inbound-smtp.us-east-1.amazonaws.com"] : domain.provider === "mta" ? ["mx.mailvalet.example"] : CLOUDFLARE_MX
+  const hosts = domain.provider === "none" ? [] : domain.provider === "resend" ? ["inbound-smtp.us-east-1.amazonaws.com"] : domain.provider === "mta" ? ["mx.mailvalet.example"] : CLOUDFLARE_MX
   const receiving = hosts.map((value, index): DnsRecord => ({ type: "MX", name: domain.name, value, priority: domain.provider === "resend" ? 10 : index + 1, purpose: "receiving" }))
   const sending = domain.provider === "resend" || domain.carrier === "resend" ? RESEND_SENDING(domain.name) : []
   return [proof, ...receiving, ...sending]

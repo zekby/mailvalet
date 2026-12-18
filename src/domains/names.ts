@@ -5,12 +5,15 @@ import type { Env } from "../core/env.ts";
 import { normalize } from "../grants/rules.ts";
 
 /**
- * How a person's own domain gets its mail (README.md, Providers). `cloudflare`: Email Routing of this copy's own Cloudflare
- * account. `relay`: the person's own Cloudflare account, through the relay Worker (deploy/cloudflare-email-relay/). `resend`: the
- * person's own Resend account. `mta`: this copy's own MTA, only when INBOX_MX and GATE_HOOK_KEY are set.
+ * How a person's own domain gets its mail (README.md, Providers). `none`: not chosen yet, as every new domain starts; no one sets
+ * it. `cloudflare`: Email Routing of this copy's own Cloudflare account, offered only with INBOX_COPY_ROUTING on. `relay`: the
+ * person's own Cloudflare account, through the relay Worker (deploy/cloudflare-email-relay/). `resend`: the person's own Resend
+ * account. `mta`: this copy's own MTA, only when INBOX_MX and GATE_HOOK_KEY are set.
  */
-export const DOMAIN_PROVIDERS = ["cloudflare", "relay", "resend", "mta"] as const;
+export const DOMAIN_PROVIDERS = ["none", "cloudflare", "relay", "resend", "mta"] as const;
 export type DomainProvider = (typeof DOMAIN_PROVIDERS)[number];
+/** A provider a person may choose: every one but `none`. */
+export type ChosenProvider = Exclude<DomainProvider, "none">;
 /**
  * How an own domain's inboxes send (src/gate/carriers/). `cloudflare`: this copy's MAIL_OUT, for a `cloudflare` domain only.
  * `smtp`, `resend`: the person's own SMTP login or Resend key.
@@ -97,5 +100,15 @@ export function mtaHosts(env: Pick<Env, "INBOX_MX">): string[] {
 /** Whether the `mta` provider and its hook are on: INBOX_MX names a host, and GATE_HOOK_KEY is set. */
 export const mtaOn = (env: Pick<Env, "INBOX_MX" | "GATE_HOOK_KEY">): boolean => mtaHosts(env).length > 0 && Boolean(env.GATE_HOOK_KEY);
 
+/**
+ * Whether this copy offers its own Cloudflare Email Routing to own domains, and the MAIL_OUT carrier with it: INBOX_COPY_ROUTING on.
+ * Off, a domain already on it keeps it.
+ */
+export const copyRouting = (env: Pick<Env, "INBOX_COPY_ROUTING">): boolean => env.INBOX_COPY_ROUTING === "on";
+
 /** The providers a domain may take on this copy. */
-export const providersOn = (env: Pick<Env, "INBOX_MX" | "GATE_HOOK_KEY">): DomainProvider[] => DOMAIN_PROVIDERS.filter((one) => one !== "mta" || mtaOn(env));
+export const providersOn = (env: Pick<Env, "INBOX_MX" | "GATE_HOOK_KEY" | "INBOX_COPY_ROUTING">): ChosenProvider[] =>
+	DOMAIN_PROVIDERS.filter((one): one is ChosenProvider => one !== "none" && (one !== "cloudflare" || copyRouting(env)) && (one !== "mta" || mtaOn(env)));
+
+/** The carriers a domain may be offered on this copy. */
+export const carriersOn = (env: Pick<Env, "INBOX_COPY_ROUTING">): CarrierKind[] => CARRIERS.filter((one) => one !== "cloudflare" || copyRouting(env));

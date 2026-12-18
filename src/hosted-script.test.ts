@@ -61,6 +61,7 @@ const OPTIONAL = {
 	INBOX_PROVISIONING: "on",
 	INBOX_SENDING: "off",
 	INBOX_MX: "mx1.example.com,mx2.example.com",
+	INBOX_COPY_ROUTING: "on",
 	MICROSOFT_MAIL_TENANT: "01234567-89ab-cdef-0123-456789abcdef",
 };
 
@@ -86,6 +87,7 @@ test("a malformed optional var stops the deploy by its name, never its value", (
 		INBOX_PROVISIONING: "no",
 		INBOX_SENDING: "false",
 		INBOX_MX: "not a host",
+		INBOX_COPY_ROUTING: "yes",
 		MICROSOFT_MAIL_TENANT: "tenant/../x",
 	};
 	const read = settingsOf({ ...ENV, ...wrong });

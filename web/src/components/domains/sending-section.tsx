@@ -1,5 +1,5 @@
 // Step 3 of a domain's page: how its inboxes send (src/domains/README.md, Carriers). The person's SMTP server, their Resend key,
-// this copy's Cloudflare for a domain whose mail comes through it, or nothing; the records a carrier asks for; a test mail.
+// the same Cloudflare account for a domain whose mail comes through it, or nothing; the records a carrier asks for; a test mail.
 import type { LucideIcon } from "lucide-react"
 import { BuildingIcon, InfoIcon, KeyRoundIcon, PencilIcon, SendIcon, ServerIcon } from "lucide-react"
 import { useState } from "react"
@@ -25,7 +25,7 @@ type Way = CarrierKind | "none"
 const ICON: Record<Way, LucideIcon> = { smtp: ServerIcon, resend: KeyRoundIcon, cloudflare: BuildingIcon, none: PencilIcon }
 const choiceOf = (way: Way): Choice => (way === "none" ? DRAFT_ONLY : CARRIER[way])
 
-/** The ways this domain can send: the copy's Cloudflare only for a domain whose mail comes through it, which needs no "none". */
+/** The ways this domain can send: the same Cloudflare account only for a domain whose mail comes through it, which needs no "none". */
 function waysOf(view: DomainView, carriers: CarrierKind[]): Way[] {
   const own = carriers.filter((one) => one !== "cloudflare")
   return view.provider === "cloudflare" ? [...own, "cloudflare"] : [...own, "none"]
@@ -90,10 +90,10 @@ export function SendingSection({ view, carriers, email }: Props) {
           <OptionCard key={one} compact group="carrier" value={one} icon={ICON[one]} title={choiceOf(one).label} says={choiceOf(one).says} inUse={one === current} />
         ))}
       </RadioGroup>
-      {view.provider !== "cloudflare" ? (
+      {view.provider !== "cloudflare" && carriers.includes("cloudflare") ? (
         <p className="text-[0.8125rem] text-muted-foreground">
           <InfoIcon className="mr-1.5 inline size-3.5 align-[-2px]" />
-          This copy's Cloudflare sends only for a domain whose mail comes in through it.
+          Sending through the same Cloudflare account works only for a domain whose mail comes in through it.
         </p>
       ) : null}
       {savable ? (
@@ -115,7 +115,7 @@ export function SendingSection({ view, carriers, email }: Props) {
             </Field>
           ) : null}
           {way === "none" ? <p className="text-[0.8125rem] text-muted-foreground">Agents keep reading and writing drafts. Saving removes the saved login or key.</p> : null}
-          {way === "cloudflare" ? <p className="text-[0.8125rem] text-muted-foreground">Sends through this Mailvalet. Ready together with receiving.</p> : null}
+          {way === "cloudflare" ? <p className="text-[0.8125rem] text-muted-foreground">Sends through the Cloudflare account that runs this Mailvalet. Ready together with receiving.</p> : null}
           <div className="flex flex-wrap items-center gap-2.5">
             <Button type="submit" size="sm" disabled={pending || (way !== "none" && !body)}>
               {pending ? <Spinner data-icon="inline-start" /> : null}

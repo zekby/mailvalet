@@ -9,6 +9,8 @@ import { addUser } from "../testing/d1.ts";
 import { ORIGIN, PASSWORD } from "../testing/jmap.ts";
 import { NOW, type Rig, rig, USER } from "../testing/mcp.ts";
 import { checkDomain } from "./check.ts";
+import { CLOUDFLARE_MX } from "./providers.ts";
+import { setProvider } from "./setup.ts";
 import { addDomain, domainView } from "./store.ts";
 
 const DAY = 86_400;
@@ -41,25 +43,26 @@ async function proven(userId: string, name = OWN, at = NOW): Promise<{ id: strin
 	return { id: added.id, proof };
 }
 
-test("a domain is proven by its TXT record, and Cloudflare's MX makes it ready to receive and send", async () => {
+test("a domain is proven by its TXT record with no provider yet, and Cloudflare's MX makes it ready once it is on this copy's", async () => {
 	const added = await addDomain(r.env, USER, "Agents.Example.com.", NOW);
 	if (!("id" in added)) throw new Error(added.said);
 	const view = await domainView(r.env, USER, added.id);
-	expect(view?.records.map((one) => [one.type, one.name, one.purpose])).toEqual([
-		["TXT", `_mailvalet.${OWN}`, "ownership"],
-		["MX", OWN, "receiving"],
-		["MX", OWN, "receiving"],
-		["MX", OWN, "receiving"],
-	]);
+	expect(view).toMatchObject({ provider: "none", receiving: "unchecked" });
+	expect(view?.records.map((one) => [one.type, one.name, one.purpose])).toEqual([["TXT", `_mailvalet.${OWN}`, "ownership"]]);
 	expect((await checkDomain(r.env, USER, added.id, NOW))?.outcome).toBe("record_missing");
 	dns.set(`TXT _mailvalet.${OWN}`, [`"${view?.records[0]?.value.slice(0, 20)}" "${view?.records[0]?.value.slice(20)}"`]);
 	dns.set(`MX ${OWN}`, ["10 route1.mx.cloudflare.net."]);
 	const checked = await checkDomain(r.env, USER, added.id, NOW + 60);
 	expect(checked?.outcome).toBe("verified");
-	expect(checked?.view).toMatchObject({ ownership: "verified", receiving: "ready", sending: "ready", claimEndsAt: null });
+	// No provider: its MX is not asked, and receiving waits for the person's choice.
+	expect(checked?.view).toMatchObject({ ownership: "verified", receiving: "unchecked", sending: "off", claimEndsAt: null });
 	expect(checked?.view.checks.map((one) => one.outcome)).toEqual(["verified", "record_missing"]);
+	const routing = { ...r.env, INBOX_COPY_ROUTING: "on" };
+	expect(await setProvider(routing, USER, added.id, { provider: "cloudflare" }, NOW + 90)).toEqual({ secret: null });
+	expect((await domainView(routing, USER, added.id))?.records.filter((one) => one.type === "MX").map((one) => one.value)).toEqual(CLOUDFLARE_MX);
+	expect((await checkDomain(routing, USER, added.id, NOW + 120))?.view).toMatchObject({ ownership: "verified", receiving: "ready", sending: "ready" });
 	dns.set(`MX ${OWN}`, ["10 mx.elsewhere.example.com."]);
-	expect((await checkDomain(r.env, USER, added.id, NOW + 120))?.view).toMatchObject({ ownership: "verified", receiving: "failing", sending: "off" });
+	expect((await checkDomain(r.env, USER, added.id, NOW + 180))?.view).toMatchObject({ ownership: "verified", receiving: "failing", sending: "off" });
 });
 
 test("a second person takes a proven domain only once the first person's record is gone, freeing old addresses; a missing record lapses days after first seen missing", async () => {

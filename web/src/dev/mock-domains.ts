@@ -35,14 +35,17 @@ function verify(domain: Mock) {
   domain.tries += 1
   domain.checkedAt = now()
   const outcome = domain.ownership === "lapsed" ? "lapsed" : domain.ownership === "verified" ? "still_verified" : domain.tries > 1 ? "verified" : "record_missing"
-  if (outcome === "verified") update(domain, { ownership: "verified", verifiedAt: now(), receiving: "ready", sending: domain.carrier === "cloudflare" && domain.provider !== "cloudflare" ? "off" : "ready" })
+  if (outcome === "verified") {
+    const receiving = domain.provider === "none" ? "unchecked" : "ready"
+    update(domain, { ownership: "verified", verifiedAt: now(), receiving, sending: domain.carrier === "cloudflare" && domain.provider !== "cloudflare" ? "off" : "ready" })
+  }
   noted(domain, "check", outcome)
   return outcome
 }
 
 /** Sets the carrier as src/domains/sending.ts does; a refusal, or null once it is set. */
 function setSending(domain: Mock, body: DomainSendingBody): Response | null {
-  if (body.kind === "cloudflare" && domain.provider !== "cloudflare") return refuse("not_cloudflare", "This copy's Cloudflare sends only for a domain whose mail comes through it.", 422)
+  if (body.kind === "cloudflare" && domain.provider !== "cloudflare") return refuse("not_cloudflare", "This copy's Cloudflare sends only for a domain whose mail comes in through it.", 422)
   if (body.kind === "smtp" && body.password === "wrong") return refuse("refused", "The SMTP server did not take that login.", 422)
   if (body.kind === "smtp" && body.host.startsWith("down.")) return refuse("unreachable", "The SMTP server did not answer over TLS on that port.", 502)
   if (body.kind === "resend" && !body.key && domain.provider !== "resend") return refuse("no_key", "Give a Resend key for this domain.", 422)
@@ -56,7 +59,7 @@ function setSending(domain: Mock, body: DomainSendingBody): Response | null {
 export function domainAnswer(method: string, path: string, body: unknown, links: InboxLinks): Response | null {
   if (method === "GET" && path === "/domains") {
     const rows = domains.map((one) => rowOf(one, links)).sort((a, b) => a.name.localeCompare(b.name))
-    return json({ rows, shared: SHARED, providers: ["cloudflare", "relay", "resend", "mta"], carriers: ["cloudflare", "smtp", "resend"], provisioning: true, limits: LIMITS } satisfies Domains)
+    return json({ rows, shared: SHARED, providers: ["relay", "resend", "mta"], carriers: ["smtp", "resend"], provisioning: true, limits: LIMITS } satisfies Domains)
   }
   if (method === "POST" && path === "/domains") {
     const name = domainName((body as NewDomainBody).name)
@@ -64,7 +67,7 @@ export function domainAnswer(method: string, path: string, body: unknown, links:
     if (underShared(SHARED, name)) return refuse("shared", "That domain is one of this copy's shared domains: make inboxes on it without adding it.", 422)
     if (domains.some((one) => one.name === name)) return refuse("yours", "You added that domain already.", 422)
     if (domains.length >= LIMITS.domains) return refuse("too_many", `One person can add ${LIMITS.domains} domains.`, 422)
-    const added: Mock = { id: `dm_${crypto.randomUUID().slice(0, 8)}`, name, provider: "cloudflare", carrier: "cloudflare", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: now(), token: crypto.randomUUID().slice(0, 12), checks: [], tries: 0 }
+    const added: Mock = { id: `dm_${crypto.randomUUID().slice(0, 8)}`, name, provider: "none", carrier: "cloudflare", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: now(), token: crypto.randomUUID().slice(0, 12), checks: [], tries: 0 }
     domains.push(added)
     return json(viewOf(added, links))
   }

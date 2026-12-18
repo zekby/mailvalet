@@ -97,8 +97,9 @@ export function SelfHostSection({ site }: { site: string }) {
 			</p>
 			<p>
 				Agent inboxes work on every copy: people prove their own domains and bring their own relay, Resend account or SMTP login. For domains on your own
-				Cloudflare account, turn Email Routing on and send their mail to the Worker; to let them, and shared domains, send, bind <code>send_email</code> as{" "}
-				<code>MAIL_OUT</code> in <code>wrangler.jsonc</code>. Docker takes inbox mail through the relay, Resend and MTA doors only.
+				Cloudflare account, set <code>INBOX_COPY_ROUTING</code> to <code>on</code>, turn Email Routing on and send their mail to the Worker; to let them, and
+				shared domains, send, bind <code>send_email</code> as <code>MAIL_OUT</code> in <code>wrangler.jsonc</code>. Docker takes inbox mail through the
+				relay, Resend and MTA doors only.
 			</p>
 			<p>
 				Sign-in with Google or GitHub: put the secrets <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code>, or the same two for{" "}
