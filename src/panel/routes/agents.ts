@@ -2,9 +2,10 @@
 import { Hono } from "hono";
 import * as z from "zod";
 import { activityOf } from "../../mcp/activity.ts";
-import { createKeyAgent, KEY_AGENTS_MAX, NAME_MAX, renameKeyAgent, renewKey } from "../../auth/agent-keys.ts";
+import { agentKindOf, createKeyAgent, KEY_AGENTS_MAX, NAME_MAX, renameKeyAgent, renewKey } from "../../auth/agent-keys.ts";
 import { isRecent, recent, SIGN_IN_AGAIN } from "../../auth/session.ts";
 import { nowSeconds } from "../../core/env.ts";
+import { count } from "../../core/metrics.ts";
 import { LEVELS, RULES } from "../../grants/rules.ts";
 import { changeGrant, removeAgent } from "../../grants/store.ts";
 import { mailboxOf } from "../../mailboxes/store.ts";
@@ -90,6 +91,7 @@ export const agentRoutes = new Hono<PanelEnv>()
 		// Editing an existing full grant can widen its recipients or extend its lifetime.
 		if (sent.level === "full" && !isRecent(user, now)) return c.json(SIGN_IN_AGAIN, 403);
 		if (!(await changeGrant(c.env.DB, user.id, c.req.param("clientId"), c.req.param("mailboxId"), sent, now))) return c.json(NOT_FOUND, 404);
+		count(c.env, { event: "grant_set", level: sent.level, agent: agentKindOf(c.req.param("clientId")) });
 		return c.body(null, 204);
 	})
 	.delete("/agents/:clientId/grants/:mailboxId", async (c) => {

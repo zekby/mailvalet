@@ -13,7 +13,10 @@ const DEV_VARS = join(ROOT, ".dev.vars");
 const PAGE_VARS = ["PUBLIC_URL", "CONTACT_EMAIL", "OPERATOR", "DAILY_CALLS", "DAILY_CALLS_ALL", "SENTRY_DSN", "GATE_DOMAINS"] as const;
 
 type Vars = Partial<Record<(typeof PAGE_VARS)[number], string>>;
-const { vars } = Bun.JSONC.parse(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8")) as { vars: Vars };
+const config = Bun.JSONC.parse(readFileSync(join(ROOT, "wrangler.jsonc"), "utf8")) as { vars: Vars; analytics_engine_datasets?: { binding: string }[] };
+const { vars } = config;
+/** Stands for the counts binding (src/core/metrics.ts) the deploy adds, so /privacy says what the Worker counts. Pages write nothing. */
+const COUNTED: AnalyticsEngineDataset = { writeDataPoint: () => {} };
 const local = (existsSync(DEV_VARS) ? parseEnv(readFileSync(DEV_VARS, "utf8")) : {}) as Vars;
 const env = Object.fromEntries(
 	PAGE_VARS.flatMap((name) => {
@@ -21,6 +24,7 @@ const env = Object.fromEntries(
 		return value ? [[name, value]] : [];
 	}),
 ) as Partial<Env>;
+if (config.analytics_engine_datasets?.some((dataset) => dataset.binding === "METRICS")) env.METRICS = COUNTED;
 
 const SAYS = "Set it under vars in wrangler.jsonc (on your own machine: in .dev.vars). README, Host your own.";
 if (!isSiteAddress(env.PUBLIC_URL)) throw new Error(`PUBLIC_URL must be this copy's address, like https://mail.example.com with nothing after the host. ${SAYS}`);

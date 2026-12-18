@@ -1,7 +1,10 @@
 // An agent the person makes in the panel, signed in by a fixed key instead of OAuth, for MCP clients that cannot open a sign-in page.
 import { randomId, sha256 } from "../core/crypto.ts";
+import type { AgentKind } from "../core/metrics.ts";
 
 const KEY_PREFIX = "mvk_";
+/** The client id of every key agent starts with this; an OAuth client's never does. */
+const KEY_CLIENT_PREFIX = "key_";
 export const NAME_MAX = 60;
 export const KEY_AGENTS_MAX = 30;
 
@@ -13,7 +16,7 @@ export type KeyCaller = { userId: string; clientId: string };
  * OAuth flow serves. Null when the person already has KEY_AGENTS_MAX.
  */
 export async function createKeyAgent(db: D1Database, userId: string, name: string, now: number): Promise<KeyAgent | null> {
-	const clientId = `key_${randomId(16)}`;
+	const clientId = `${KEY_CLIENT_PREFIX}${randomId(16)}`;
 	const key = KEY_PREFIX + randomId();
 	const at = new Date(now * 1000).toISOString();
 	await db.batch([
@@ -56,3 +59,6 @@ export async function callerOfKey(db: D1Database, key: string): Promise<KeyCalle
 
 /** Whether a bearer token is an agent key, so the MCP route checks it here and not as an OAuth token. */
 export const isAgentKey = (token: string): boolean => token.startsWith(KEY_PREFIX);
+
+/** Whether an agent signs in with a key or through OAuth, by its client id. */
+export const agentKindOf = (clientId: string): AgentKind => (clientId.startsWith(KEY_CLIENT_PREFIX) ? "key" : "oauth");

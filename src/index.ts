@@ -11,6 +11,7 @@ import { receive } from "./gate/receive.ts";
 import { serveFile } from "./mail/files.ts";
 import { ALL_REGISTRATIONS_AN_HOUR, forEveryone, perIp } from "./guards/limits.ts";
 import { logFailure, sentryOptions, TryLater } from "./core/logs.ts";
+import { countRegistration } from "./core/metrics.ts";
 import { secured } from "./core/secure-headers.ts";
 import { notSetUp } from "./core/setup.ts";
 import { manageRoute } from "./manage/route.ts";
@@ -41,7 +42,7 @@ app.use("*", contextStorage());
 app.use("*", secured);
 
 // Anyone may register an agent, so registrations are limited per IP address and for everyone together.
-app.post("/api/auth/oauth2/register", perIp((env) => env.REGISTER_LIMIT), forEveryone("register", ALL_REGISTRATIONS_AN_HOUR));
+app.post("/api/auth/oauth2/register", perIp((env) => env.REGISTER_LIMIT), forEveryone("register", ALL_REGISTRATIONS_AN_HOUR), countRegistration);
 app.on(["GET", "POST"], "/api/auth/*", async (c) => (await authFor(c.env)).handler(c.req.raw));
 app.get("/.well-known/*", async (c) => (await authFor(c.env)).handler(c.req.raw));
 

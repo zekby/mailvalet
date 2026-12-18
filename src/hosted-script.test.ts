@@ -34,3 +34,19 @@ test("hostedWrangler writes the settings and keeps every comment", () => {
 	expect(config.vars).toEqual({ PUBLIC_URL: "https://mail.example", CONTACT_EMAIL: ENV.CONTACT_EMAIL, MAIL_FROM: ENV.MAIL_FROM, SMTP_HOST: ENV.SMTP_HOST, OPERATOR: ENV.OPERATOR, SIGN_IN_ALLOW: ENV.SIGN_IN_ALLOW, SENTRY_DSN: "https://key@errors.example/1" });
 	expect(written).not.toContain(ENV.CLOUDFLARE_ACCOUNT_ID);
 });
+
+test("hostedWrangler binds the counts dataset only when one is named, and checks its name", () => {
+	const named = settingsOf({ ...ENV, METRICS_DATASET: "usage_counts" });
+	if (!("settings" in named)) throw new Error("settings did not read");
+	const counted = Bun.JSONC.parse(hostedWrangler(WRANGLER, named.settings)) as { analytics_engine_datasets?: unknown; vars: Record<string, string> };
+	expect(counted.analytics_engine_datasets).toEqual([{ binding: "METRICS", dataset: "usage_counts" }]);
+	expect(counted.vars.METRICS_DATASET).toBeUndefined();
+	const unnamed = settingsOf(ENV);
+	if (!("settings" in unnamed)) throw new Error("settings did not read");
+	expect((Bun.JSONC.parse(hostedWrangler(WRANGLER, unnamed.settings)) as { analytics_engine_datasets?: unknown }).analytics_engine_datasets).toBeUndefined();
+	expect(settingsOf({ ...ENV, METRICS_DATASET: "x; DROP" })).toEqual({ missing: [], malformed: ["METRICS_DATASET"] });
+});
+
+test("the file a copy deploys binds no counts dataset", () => {
+	expect((Bun.JSONC.parse(WRANGLER) as { analytics_engine_datasets?: unknown }).analytics_engine_datasets).toBeUndefined();
+});

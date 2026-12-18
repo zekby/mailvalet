@@ -4,7 +4,8 @@ name: deploy
 # Nothing of the hosted service is in this repository. Its settings are this repository's Actions variables and secrets
 # (Settings, Secrets and variables, Actions); scripts/hosted.ts puts them into wrangler.jsonc for the run:
 #   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID, and SENTRY_DSN if failures are reported
-#   variables: PUBLIC_URL, CONTACT_EMAIL, MAIL_FROM, SMTP_HOST, OPERATOR, SIGN_IN_ALLOW, and PLACEMENT_REGION if one is pinned
+#   variables: PUBLIC_URL, CONTACT_EMAIL, MAIL_FROM, SMTP_HOST, OPERATOR, SIGN_IN_ALLOW, PLACEMENT_REGION if one is pinned, and
+#              METRICS_DATASET for anonymous usage counts in Workers Analytics Engine (src/core/metrics.ts; unset: none)
 # Installation and builds run before the steps that use the Cloudflare token. Give it
 # the least it needs: edit Workers scripts and D1 of the one account. The `production` environment is where its secrets belong,
 # limited to the main branch (Settings, Environments).
@@ -59,6 +60,7 @@ jobs:
           OPERATOR: ${{ vars.OPERATOR }}
           SIGN_IN_ALLOW: ${{ vars.SIGN_IN_ALLOW }}
           PLACEMENT_REGION: ${{ vars.PLACEMENT_REGION }}
+          METRICS_DATASET: ${{ vars.METRICS_DATASET }}
 
       - run: bun run build
 
@@ -75,3 +77,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the live service
+        # The public files, the OAuth metadata and the MCP endpoint's sign-in answer, at PUBLIC_URL (scripts/smoke.ts).
+        run: bun scripts/smoke.ts "$PUBLIC_URL"
+        env:
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}

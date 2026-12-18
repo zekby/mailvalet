@@ -1,7 +1,9 @@
 // What each agent may do in each mailbox, for a manager: the list, and setting or taking away one. `full`, which sends without
 // asking, is not among the levels a manager sets: with it, and the yes that stays in the browser, no mail leaves on a manager's word.
 import * as z from "zod";
+import { agentKindOf } from "../auth/agent-keys.ts";
 import { iso } from "../core/env.ts";
+import { count } from "../core/metrics.ts";
 import { LEVELS, type Level, RULES, rulesOf } from "../grants/rules.ts";
 import { AGENT_ROWS, changeGrant } from "../grants/store.ts";
 import { Limit, WHEN, WHEN_ABOUT, whenOf } from "../tools/kit.ts";
@@ -76,6 +78,7 @@ export const setAccess = manageTool({
 		if (access !== NONE && expiresAt !== null && expiresAt <= now) throw new Limit("`expires_at` is in the past.");
 		const grant = access === NONE ? null : { level: access, rules: rules ?? {}, expiresAt };
 		if (!(await changeGrant(env.DB, manager.userId, agent, box.id, grant, now))) throw new Limit(NO_AGENT);
+		if (grant) count(env, { event: "grant_set", level: grant.level, agent: agentKindOf(agent) });
 		return new Done({ agent, mailbox: box.id, access, ...(grant && until ? { expires_at: until } : {}) }, box.id, { agent, access });
 	},
 });

@@ -8,6 +8,7 @@ const demo = document.getElementById("example");
 const choices = demo.querySelector("[data-choices]");
 const outcome = demo.querySelector(".outcome");
 const replay = demo.querySelector("[data-replay]");
+const waiting = demo.querySelector("[data-ask]");
 const fields = Object.fromEntries([...demo.querySelectorAll("[data-field]")].map((field) => [field.dataset.field, field]));
 const announcement = document.querySelector("[data-announcement]");
 let current = stamps[0];
@@ -29,6 +30,7 @@ function showRequest() {
 	fields.reply.textContent = current.dataset.reply;
 	fields.status.textContent = current.dataset.status;
 	choices.hidden = !ask;
+	waiting.hidden = !ask;
 	outcome.hidden = ask;
 	replay.hidden = true;
 }
@@ -52,6 +54,7 @@ function decide(approved) {
 		: "You declined the request. Nothing was sent.";
 	fields.status.textContent = approved ? "Approved" : "Declined";
 	choices.hidden = true;
+	waiting.hidden = true;
 	outcome.hidden = false;
 	replay.hidden = false;
 	replay.focus({ preventScroll: true });

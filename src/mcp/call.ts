@@ -13,6 +13,7 @@ import { countCall } from "../guards/quota.ts";
 import { type BoxCtx, type Caller, Limit, type Media, Told, type Tool, where } from "../tools/kit.ts";
 import { RECONNECT } from "../tools/mailboxes.ts";
 import { logFailure } from "../core/logs.ts";
+import { count } from "../core/metrics.ts";
 
 export type Result = { content: ({ type: "text"; text: string } | Media)[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 /** A call's answer, and the id of the ask it still waits on (src/tools/kit.ts `Told`). */
@@ -113,5 +114,6 @@ export async function called(env: Env, caller: Caller, now: number, tool: Tool, 
 				return ended("failed", BROKE);
 			});
 	await rememberCall(env.DB, { ...caller, mailboxId: ran.mailboxId, tool: tool.name, outcome: ran.outcome, note: ran.note, detail: ran.detail, at: now, ms: Date.now() - started });
+	count(env, { event: "tool_called", tool: tool.name, outcome: ran.outcome });
 	return { result: ran.result, held: ran.held };
 }

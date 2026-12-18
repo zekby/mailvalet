@@ -12,6 +12,8 @@ const FORMAT = { insertSpaces: false, tabSize: 4, eol: "\n" };
 
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 const HTTPS = z.url({ protocol: /^https$/ });
+/** A dataset name the query script (scripts/metrics.ts) can put in SQL as it is. */
+export const METRICS_DATASET = /^[a-z][a-z0-9_]{0,62}$/;
 /** `*` for anyone, an address, or `*@domain`. */
 const ALLOWED = z.union([z.literal("*"), z.email(), z.string().regex(/^\*@[^\s@,]+\.[^\s@,]+$/)]);
 
@@ -30,6 +32,8 @@ const SETTINGS = z.object({
 	SIGN_IN_ALLOW: set(z.string().refine((value) => value.split(",").every((one) => ALLOWED.safeParse(one.trim()).success))),
 	SENTRY_DSN: set(HTTPS.optional()),
 	PLACEMENT_REGION: set(z.string().regex(/^[a-z]+:[a-z0-9-]+$/).optional()),
+	// The Workers Analytics Engine dataset the anonymous counts go to (src/core/metrics.ts). Unset: nothing is counted.
+	METRICS_DATASET: set(z.string().regex(METRICS_DATASET).optional()),
 });
 export type Settings = z.output<typeof SETTINGS>;
 
@@ -47,7 +51,7 @@ export function hostedWrangler(text: string, settings: Settings): string {
 	const config = parse(text) as { d1_databases: { binding: string }[] };
 	const database = config.d1_databases.findIndex((one) => one.binding === "DB");
 	if (database < 0) throw new Error("wrangler.jsonc has no D1 binding named DB");
-	const { CLOUDFLARE_ACCOUNT_ID: _, D1_DATABASE_ID, PLACEMENT_REGION, ...vars } = settings;
+	const { CLOUDFLARE_ACCOUNT_ID: _, D1_DATABASE_ID, PLACEMENT_REGION, METRICS_DATASET, ...vars } = settings;
 	const changes: [JSONPath, unknown][] = [
 		// The exact database, never one found by its name. The service answers only on its own domain, bound outside this file.
 		[["d1_databases", database, "database_id"], D1_DATABASE_ID],
@@ -56,6 +60,7 @@ export function hostedWrangler(text: string, settings: Settings): string {
 		[["workers_dev"], false],
 		[["preview_urls"], false],
 		...(PLACEMENT_REGION ? [[["placement"], { region: PLACEMENT_REGION }] as [JSONPath, unknown]] : []),
+		...(METRICS_DATASET ? [[["analytics_engine_datasets"], [{ binding: "METRICS", dataset: METRICS_DATASET }]] as [JSONPath, unknown]] : []),
 		...Object.entries(vars)
 			.filter((entry) => entry[1] !== undefined)
 			.map(([name, value]): [JSONPath, unknown] => [["vars", name], value]),

@@ -28,4 +28,5 @@ Start: `ARCHITECTURE.md`.
 - File an agent reads < 10 KB.
 - Docs, comments, commits: English.
 - No em dash anywhere. No AI attribution.
-- Public pages name no person and no other product; only /privacy and /terms name the operator (`OPERATOR`). They load nothing from another site (CSP `img-src 'self' data:`).
+- Public pages name no person and no other product of the operator; only /privacy and /terms name the operator (`OPERATOR`). Mail providers and MCP clients Mailvalet works with may be named. They load nothing from another site (CSP `img-src 'self' data:`) and count nothing in the browser.
+- Usage counts: `count()` (`src/core/metrics.ts`) with names from its fixed lists only; bound only by the hosted deploy (`METRICS_DATASET`, `scripts/hosted.ts`). /privacy says so when bound.

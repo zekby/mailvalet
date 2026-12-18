@@ -15,7 +15,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | Path | What it does |
 |---|---|
 | `src/index.ts` | Routes: sign-in, `/consent`, `/panel`, `/api/panel`, `/mcp`, `/mcp/manage`, `/file/:token`; `email` handler. |
-| `src/core/` | `env.ts`, `setup.ts` (503 until set up), `crypto.ts`, `bounded.ts`, `later.ts`, `logs.ts` (Sentry/console), `said.ts`, `shield.ts`. |
+| `src/core/` | `env.ts`, `setup.ts` (503 until set up), `crypto.ts`, `bounded.ts`, `later.ts`, `logs.ts` (Sentry/console), `said.ts`, `shield.ts`, `metrics.ts`. |
 | `src/auth/` | better-auth `auth.ts`, `allow.ts` (`SIGN_IN_ALLOW`), `session.ts`, pause/delete `account.ts`, `providers.ts`, `mvk_` `agent-keys.ts`. |
 | `src/guards/` | Abuse `limits.ts`, `attempts.ts`, daily call `quota.ts`, daily `sweep.ts`. |
 | `src/mcp/` | `POST /mcp` (`route.ts`), `server.ts`, call gate (`call.ts`), MCP Tasks (`tasks.ts`), `activity.ts`. |
@@ -130,5 +130,5 @@ Without valid `PUBLIC_URL`, `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts
 
 - **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades. The deploy workflow runs only in the hosted repository.
 - **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`).
-- **Discovery**: `server.json` (MCP Registry) and `/llms.txt`.
-- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`. `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets, stopping on one missing or malformed. Builds end before the Cloudflare token.
+- **Discovery**: `server.json` (MCP Registry), `/llms.txt`, `/robots.txt`, `/sitemap.xml`.
+- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`. `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets, stopping on one missing or malformed. Builds end before the Cloudflare token. Then `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`, read by `scripts/metrics.ts`); a copy has none.

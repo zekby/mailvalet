@@ -8,6 +8,7 @@ import { type Env, nowSeconds } from "../core/env.ts";
 import { later } from "../core/later.ts";
 import { ALL_SIGN_UPS_AN_HOUR, everyone } from "../guards/limits.ts";
 import { logFailure } from "../core/logs.ts";
+import { count, type SignUp } from "../core/metrics.ts";
 import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
 import { formatOtpToken } from "../text/otp-standards.ts";
 import { maySignIn, stillAllowed } from "./allow.ts";
@@ -78,6 +79,9 @@ const socialProvidersOf = (env: Env) =>
 
 export { maySignIn };
 
+/** How a new account came: a provider's callback (`/callback/:id`) names the provider; every other way in is a code by mail. */
+const signUpOf = (context: { params?: Record<string, string | undefined> } | null): SignUp => PROVIDERS.find((id) => id === context?.params?.id) ?? "code";
+
 const codeMail = (email: string, code: string, origin: string) =>
 	notice(email, `${code} is your Mailvalet sign-in code`, [`Your Mailvalet sign-in code is ${code}.`, `It works for ${CODE_MINUTES} minutes. If you did not ask for it, ignore this mail.`], {
 		"OTP-Token": formatOtpToken(code, origin),
@@ -115,7 +119,10 @@ const authOptions = (env: Env, send: Transport | null = mailOn(env) ? smtp(env) 
 	databaseHooks: {
 		user: {
 			// The second wall behind the sign-in page.
-			create: { before: async (user: { email: string }) => ((await mayMakeAccount(env, user.email)) ? { data: user } : false) },
+			create: {
+				before: async (user: { email: string }) => ((await mayMakeAccount(env, user.email)) ? { data: user } : false),
+				after: async (_user: unknown, context: { params?: Record<string, string | undefined> } | null) => count(env, { event: "account_created", via: signUpOf(context) }),
+			},
 		},
 		account: {
 			create: { before: async (account: Record<string, unknown>) => ({ data: { ...account, ...NO_PROVIDER_TOKENS } }) },

@@ -13,7 +13,7 @@ export function Questions({ calls }: { calls: number }) {
 		},
 		{
 			q: "Will my email provider work?",
-			a: "Mailvalet works with JMAP or IMAP and SMTP over TLS using an app password, and with provider sign-in where enabled on the deployment.",
+			a: "Mailvalet works with JMAP or IMAP and SMTP over TLS using an app password, and with provider sign-in where enabled on the deployment. The table above shows the common providers.",
 		},
 		{
 			q: "Can an agent send without asking?",
