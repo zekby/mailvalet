@@ -17,9 +17,9 @@ test("shared domains come from INBOX_DOMAINS; a domain is a registrable ICANN na
 
 test("an inbox holds while its binding does: a shared domain the copy still shares, or its person's own proven domain", () => {
 	const inbox = { userId: "u1", address: "bot@agents.example.com" };
-	const none: Binding = { bound: "i1", shared: null, pausedAt: null, domainName: null, domainOwner: null, ownership: null, sending: null };
+	const none: Binding = { bound: "i1", shared: null, pausedAt: null, domainId: null, domainName: null, domainOwner: null, ownership: null, sending: null, domainProvider: null, domainCarrier: null };
 	const shared: Binding = { ...none, shared: "agents.example.com" };
-	const own: Binding = { ...none, domainName: "agents.example.com", domainOwner: "u1", ownership: "verified", sending: "ready" };
+	const own: Binding = { ...none, domainId: "d1", domainName: "agents.example.com", domainOwner: "u1", ownership: "verified", sending: "ready", domainProvider: "cloudflare", domainCarrier: "cloudflare" };
 	const out = {} as SendEmail;
 	const env = { INBOX_DOMAINS: "agents.example.com", MAIL_OUT: out };
 	expect(mayHold(env, inbox, shared)).toEqual({ kind: "shared", sends: true, paused: false });
@@ -28,6 +28,10 @@ test("an inbox holds while its binding does: a shared domain the copy still shar
 	expect(mayHold(env, inbox, { ...shared, pausedAt: 1 })).toEqual({ kind: "shared", sends: false, paused: true });
 	expect(mayHold({ MAIL_OUT: out }, inbox, own)).toEqual({ kind: "own", sends: true, paused: false });
 	expect(mayHold({ MAIL_OUT: out }, inbox, { ...own, sending: "off" })?.sends).toBe(false);
+	// The copy's Cloudflare sending needs MAIL_OUT; a person's own SMTP or Resend carrier does not, and INBOX_SENDING stops both.
+	expect(mayHold({}, inbox, own)?.sends).toBe(false);
+	expect(mayHold({}, inbox, { ...own, domainCarrier: "smtp" })?.sends).toBe(true);
+	expect(mayHold({ INBOX_SENDING: "off" }, inbox, { ...own, domainCarrier: "resend" })?.sends).toBe(false);
 	expect(mayHold({ MAIL_OUT: out }, inbox, { ...own, ownership: "lapsed" })).toBeNull();
 	expect(mayHold({ MAIL_OUT: out }, inbox, { ...own, domainOwner: "u2" })).toBeNull();
 	expect(mayHold({ MAIL_OUT: out }, { ...inbox, address: "bot@other.example.com" }, own)).toBeNull();

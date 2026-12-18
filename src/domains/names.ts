@@ -5,11 +5,18 @@ import type { Env } from "../core/env.ts";
 import { normalize } from "../grants/rules.ts";
 
 /**
- * How a person's own domain gets its mail and sends it. `cloudflare`: Email Routing and Email Sending of this copy's own
- * Cloudflare account, so the domain's zone is on that account. Other ways join this list; the row keeps the name.
+ * How a person's own domain gets its mail (README.md, Providers). `cloudflare`: Email Routing of this copy's own Cloudflare
+ * account. `relay`: the person's own Cloudflare account, through the relay Worker (deploy/cloudflare-email-relay/). `resend`: the
+ * person's own Resend account. `mta`: this copy's own MTA, only when INBOX_MX and GATE_HOOK_KEY are set.
  */
-export const DOMAIN_PROVIDERS = ["cloudflare"] as const;
+export const DOMAIN_PROVIDERS = ["cloudflare", "relay", "resend", "mta"] as const;
 export type DomainProvider = (typeof DOMAIN_PROVIDERS)[number];
+/**
+ * How an own domain's inboxes send (src/gate/carriers/). `cloudflare`: this copy's MAIL_OUT, for a `cloudflare` domain only.
+ * `smtp`, `resend`: the person's own SMTP login or Resend key.
+ */
+export const CARRIERS = ["cloudflare", "smtp", "resend"] as const;
+export type CarrierKind = (typeof CARRIERS)[number];
 
 /** Own domains one person may add, proven or not. */
 export const DOMAINS_MAX = 10;
@@ -73,5 +80,19 @@ export const localOf = (address: string): string => normalize(address).slice(0, 
 /** Whether new domains and inboxes may be made (INBOX_PROVISIONING). */
 export const provisioningOn = (env: Pick<Env, "INBOX_PROVISIONING">): boolean => env.INBOX_PROVISIONING !== "off";
 
-/** Whether agent inboxes send at all on this copy: MAIL_OUT bound, and INBOX_SENDING not off. */
-export const inboxSending = (env: Pick<Env, "MAIL_OUT" | "INBOX_SENDING">): boolean => env.MAIL_OUT !== undefined && env.INBOX_SENDING !== "off";
+/** Whether agent inboxes send at all on this copy: INBOX_SENDING not off. */
+export const inboxSending = (env: Pick<Env, "INBOX_SENDING">): boolean => env.INBOX_SENDING !== "off";
+
+/** Whether this copy's own Cloudflare sending is there: MAIL_OUT bound and INBOX_SENDING not off. Shared domains send only so. */
+export const copySending = (env: Pick<Env, "MAIL_OUT" | "INBOX_SENDING">): boolean => env.MAIL_OUT !== undefined && inboxSending(env);
+
+/** The mail exchangers of this copy's own MTA (INBOX_MX), lowercased. An entry that is not a host name is left out. */
+export function mtaHosts(env: Pick<Env, "INBOX_MX">): string[] {
+	return [...new Set((env.INBOX_MX ?? "").split(",").flatMap((entry) => domainName(entry) ?? []))];
+}
+
+/** Whether the `mta` provider and its hook are on: INBOX_MX names a host, and GATE_HOOK_KEY is set. */
+export const mtaOn = (env: Pick<Env, "INBOX_MX" | "GATE_HOOK_KEY">): boolean => mtaHosts(env).length > 0 && Boolean(env.GATE_HOOK_KEY);
+
+/** The providers a domain may take on this copy. */
+export const providersOn = (env: Pick<Env, "INBOX_MX" | "GATE_HOOK_KEY">): DomainProvider[] => DOMAIN_PROVIDERS.filter((one) => one !== "mta" || mtaOn(env));

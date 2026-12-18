@@ -2,7 +2,7 @@
 // file links, a waiting send's yes, the panel's draft preview) reaches its mail through this view.
 //
 // - Folders: the inbox's folder is its Inbox (the landing inbox loses that role); beside it only Drafts, Sent, Trash and Junk.
-// - Addresses: only the inbox's own. Sending goes through the carrier (carrier.ts), never as the landing mailbox.
+// - Addresses: only the inbox's own. Sending goes through the carrier (carriers/carrier.ts), never as the landing mailbox.
 // - Mail: read with its headers, and marked by the stamp (stamp.ts): `stamped` and, from the stamp, `verified`. Nothing is taken
 //   out of an answer here, so a search's places stay the server's own (src/tools/search.ts); the grant's gate leaves out each mail
 //   whose stamp does not hold (`outside` in src/tools/view.ts). A drafted mail has no stamp and needs none: drafts are found by id
@@ -13,7 +13,7 @@
 import type { Folder, MailFull, MailHead, Shape } from "../mail/model.ts";
 import { MailServerError, type MailServer } from "../mail/server.ts";
 import { blockEnd } from "../mail/headers.ts";
-import { type Carrier, GATE_IDENTITY } from "./carrier.ts";
+import { type Carrier, GATE_IDENTITY } from "./carriers/carrier.ts";
 import { GATE_BYTES_MAX } from "./limits.ts";
 import { bodyDigest, type Stamped, stampOf } from "./stamp.ts";
 

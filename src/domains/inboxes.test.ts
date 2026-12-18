@@ -29,9 +29,9 @@ beforeEach(async () => {
 });
 
 async function proven(userId: string, name = OWN, at = NOW): Promise<string> {
-	const added = await addDomain(r.env, userId, name, "cloudflare", at);
+	const added = await addDomain(r.env, userId, name, at);
 	if (!("id" in added)) throw new Error(added.said);
-	const proof = (await domainView(r.db, userId, added.id))?.records.find((one) => one.type === "TXT")?.value ?? "";
+	const proof = (await domainView(r.env, userId, added.id))?.records.find((one) => one.type === "TXT")?.value ?? "";
 	dns.set(`TXT _mailvalet.${name}`, [`"${proof}"`]);
 	dns.set(`MX ${name}`, ["10 route1.mx.cloudflare.net."]);
 	return added.id;

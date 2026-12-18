@@ -27,6 +27,10 @@ SMTP_PASSWORD=
 # `off` stops new domains and inboxes, or every inbox send.
 # INBOX_PROVISIONING=off
 # INBOX_SENDING=off
+# This copy's own MTA for `mta` domains (src/gate/doors/mta.ts): its mail exchangers (a var), and the secret its MTA Hooks
+# sign in with (Basic password or Bearer). Both set, or the `mta` provider and /api/inbound/mta are off.
+# INBOX_MX=mx1.example.com,mx2.example.com
+# GATE_HOOK_KEY=
 
 # Docker and the standalone server only, in .env. Behind a reverse proxy: the one header it writes the visitor's address in,
 # like x-forwarded-for (its last entry counts) or x-real-ip. Without it, the address of the connection is used.

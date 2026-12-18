@@ -23,6 +23,7 @@ Start: `ARCHITECTURE.md`.
 - A mailbox password goes only to the mail server found at connect time: the JMAP origin (`src/jmap/client.ts`), or the IMAP and SMTP hosts over TLS (`src/imap/session.ts`, `src/imap/smtp.ts`). A provider sign-in's tokens go only to the fixed hosts of `src/mailboxes/oauth/places.ts`.
 - A new D1 migration takes the next free number and only adds.
 - Agent inboxes (`src/gate/README.md`): every read of one passes `gateView` (`src/gate/view.ts`) and `heldInInbox` (`src/gate/scope.ts`); a mail counts only with the gate's stamp; the gate records ids only.
+- A door (`src/gate/doors/`) proves its caller and delivers only to domains of its provider (`opens`, `src/gate/inbound.ts`). A domain's relay secret only signs; a Resend key goes only to `RESEND_API`; an SMTP password only to the exact host typed, over TLS. All sealed to the domain's id (`src/domains/config.ts`), never answered after setup.
 - A mailbox read goes through `mailbox_seen`. A password or token opens, refreshes and is marked for reconnecting on `serverId`; grants, drafts, asks, activity and events name `id`.
 - Panel contract: the route types `PanelApi` (`src/panel/api.ts`, read by `hc` in `web/src/lib/api.ts`), names in `src/panel/types.ts`. Panel look: shadcn tokens in `ui/tokens.css`.
 - File an agent reads < 10 KB.

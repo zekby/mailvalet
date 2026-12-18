@@ -1,10 +1,10 @@
 // The carrier's sending caps: recipients a mail, and the day's recipients of one person's shared inboxes together.
 import { expect, test } from "bun:test";
-import type { MailFull } from "../mail/model.ts";
-import type { MailServer } from "../mail/server.ts";
-import { addUser, createD1 } from "../testing/d1.ts";
-import { addMailbox } from "../testing/grants.ts";
-import { testEnv } from "../testing/mcp.ts";
+import type { MailFull } from "../../mail/model.ts";
+import type { MailServer } from "../../mail/server.ts";
+import { addUser, createD1 } from "../../testing/d1.ts";
+import { addMailbox } from "../../testing/grants.ts";
+import { testEnv } from "../../testing/mcp.ts";
 import { carrierOf } from "./carrier.ts";
 
 const OUT = { mailId: "d1", identityId: "inbox", draftsId: "drafts", sentId: null };
@@ -58,9 +58,20 @@ test("a shared inbox writes to one recipient a mail and twenty a day with the pe
 	db.sqlite.prepare("INSERT INTO inbox_binding (mailbox_id, user_id, shared) VALUES ('i3', 'u1', 'shared.example.net')").run();
 	const replacement = carrierOf(env, { id: "i3", address: "other@shared.example.net" });
 	await expect(replacement?.send(serverWith(["a@shop.example"]), OUT)).rejects.toThrow("20 recipients");
+	db.sqlite.prepare("INSERT INTO inbox_domain (id, user_id, name, ownership, sending, provider, revision, created_at) VALUES ('d1', 'u1', 'agents.example.com', 'verified', 'ready', 'cloudflare', 'r', 0)").run();
+	db.sqlite
+		.prepare("INSERT INTO mailbox (id, user_id, address, name, session_url, api_url, download_url, account_id, username, secret_enc, created_at, via_id, folder_id) VALUES ('i2', 'u1', ?1, ?1, 'inbox:i2', '', '', '', ?1, '', 0, 'm1', 'f3')")
+		.run("bot@agents.example.com");
+	db.sqlite.prepare("INSERT INTO inbox_binding (mailbox_id, user_id, domain_id) VALUES ('i2', 'u1', 'd1')").run();
 	const own = carrierOf(env, { id: "i2", address: "bot@agents.example.com" });
 	const many = Array.from({ length: 11 }, (_, one) => `p${one}@shop.example`);
 	await expect(own?.send(serverWith(many), OUT)).rejects.toThrow("at most 10 recipients");
 	expect(await own?.send(serverWith(many.slice(1)), OUT)).toEqual({ refused: [] });
 	expect(carrierOf({ ...env, INBOX_SENDING: "off" }, { id: "i3", address: "other@shared.example.net" })).toBeNull();
+	// The route is read at each send: a domain whose sending stopped, or a shared domain the copy gave up, sends nothing.
+	db.sqlite.prepare("UPDATE inbox_domain SET sending = 'off' WHERE id = 'd1'").run();
+	await expect(own?.send(serverWith(["a@shop.example"]), OUT)).rejects.toThrow("sends no mail now");
+	const gaveUp = carrierOf({ ...env, INBOX_DOMAINS: "other.example.net" }, { id: "i3", address: "other@shared.example.net" });
+	await expect(gaveUp?.send(serverWith(["a@shop.example"]), OUT)).rejects.toThrow("sends no mail now");
+	expect(sent).toHaveLength(2);
 });

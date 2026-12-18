@@ -1,0 +1,14 @@
+{
+	"$schema": "https://unpkg.com/wrangler/config-schema.json",
+	"name": "mailvalet-email-relay",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	// Email Routing calls the `email` handler; nothing reaches this Worker over HTTP. No account id: the one that deploys.
+	"workers_dev": false,
+	"preview_urls": false,
+	// MAILVALET_INBOUND: the door address the Mailvalet panel shows for the domain. RELAY_SECRET is a secret, never here
+	// (.dev.vars.example).
+	"vars": {
+		"MAILVALET_INBOUND": ""
+	}
+}

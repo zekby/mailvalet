@@ -3,7 +3,7 @@
 import { open, randomId, seal, tokenKey } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { count } from "../core/metrics.ts";
-import { carrierOf } from "../gate/carrier.ts";
+import { carrierOf } from "../gate/carriers/carrier.ts";
 import { gateKey } from "../gate/stamp.ts";
 import { gateView } from "../gate/view.ts";
 import type { Secret, SmtpServer } from "../imap/login.ts";

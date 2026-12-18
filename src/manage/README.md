@@ -28,6 +28,7 @@ No tool here does these, whatever the key:
 | Connecting or removing a mailbox | A mailbox password or provider sign-in never passes through a model. |
 | Making, pausing, moving or removing an agent inbox, or who may write to it | It decides which strangers' mail lands in the person's mailbox, and where (`src/gate/`). |
 | Adding, checking or removing an inbox domain | It decides which addresses can receive and send on the person's name (`src/domains/`). |
+| Setting a domain's provider or carrier, sending its test mail, or asking its setup links | It takes a relay secret, a Resend key or an SMTP password, and moves where the domain's mail comes and goes (`src/domains/setup.ts`, `src/domains/sending.ts`). |
 | Sign-in methods, deleting the account | They decide who the person is. |
 
 ## Tools

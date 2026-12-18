@@ -1,8 +1,8 @@
-// Sending over SMTP: one line to the server for one mail, closed after it. A mailbox's own sends go this way, and so does the mail
-// Mailvalet writes itself (src/mail/send.ts).
+// Sending over SMTP: one line to the server for one mail, closed after it. A mailbox's own sends go this way, an agent inbox's on a
+// domain whose carrier is the person's own SMTP server (src/gate/carriers/smtp.ts), and the mail Mailvalet writes itself (src/mail/send.ts).
 import net from "node:net";
 import tls from "node:tls";
-import { createTransport } from "nodemailer";
+import { createTransport, type SendMailOptions } from "nodemailer";
 import { addressOf } from "../core/dial.ts";
 import { faultOf } from "./fault.ts";
 import { CONNECT_MS, type ImapLogin, SOCKET_MS } from "./login.ts";
@@ -72,6 +72,15 @@ export async function deliver(login: ImapLogin, envelope: { from: string; to: st
 	return (told.rejected ?? []).map((one) => (typeof one === "string" ? one : one.address));
 }
 
+/**
+ * Hands a mail built field by field to the SMTP server: Bcc goes to the envelope only. The recipients the server would not take;
+ * it throws only when it takes none.
+ */
+export async function submit(login: SmtpLogin, message: SendMailOptions): Promise<string[]> {
+	const told = (await overSmtp(login, (transport) => transport.sendMail(message))) as { rejected?: (string | { address: string })[] };
+	return (told.rejected ?? []).map((one) => (typeof one === "string" ? one : one.address));
+}
+
 /** A mail Mailvalet wrote itself. */
 export type Letter = { from: { name: string; address: string }; to: string; subject: string; text: string; html: string; headers?: Record<string, string> };
 
@@ -81,7 +90,7 @@ export async function post(login: SmtpLogin, letter: Letter): Promise<void> {
 }
 
 /** Signs in to send once and leaves. Nothing is sent. */
-export async function checkSending(login: ImapLogin): Promise<void> {
+export async function checkSending(login: SmtpLogin): Promise<void> {
 	try {
 		await overSmtp(login, (transport) => transport.verify());
 	} catch (error) {

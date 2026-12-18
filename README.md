@@ -34,7 +34,7 @@ MCP endpoint: `https://mailvalet.app/mcp` (or `https://<your-host>/mcp`; one-cli
 Grants narrow access by folders, DMARC-verified senders, recipients, recency, send caps, expiry, and a global pause switch.
 
 - **8 MCP tools** ([contracts](src/tools/README.md)): `list_mailboxes`, `search_mail`, `read_mail`, `get_attachment` (inline text, PDF, images, calendar invites), `get_code`, `draft_mail`, `send_mail`, `organize_mail`, plus MCP Tasks and Events (polling and webhooks).
-- **Agent inboxes** ([details](src/gate/README.md)): dedicated agent addresses via Cloudflare Email Routing, stamped and isolated inside your mailbox.
+- **Agent inboxes** ([details](src/gate/README.md)): dedicated agent addresses, stamped and isolated inside your mailbox. Mail comes in through Cloudflare Email Routing, your own Cloudflare account with the [relay Worker](deploy/cloudflare-email-relay/README.md), your Resend account, or your own MTA; it goes out through Cloudflare, your SMTP server or Resend.
 - **Mail providers** ([sign-in setup](docs/mailbox-sign-in.md)): JMAP, IMAP/SMTP over TLS with app passwords, plus Microsoft 365, Outlook and Gmail OAuth sign-in.
 - **Telegram** ([rules](src/telegram/README.md)): sends waiting and security alerts on your phone, `/pause` and `/lock`, and an opt-in yes after the draft is shown. One secret, `TELEGRAM_BOT_TOKEN` (`bun run telegram`).
 - **Zero mail storage** ([security](https://mailvalet.app/security)): proxies live from your mail server, strips hidden HTML/text, fences bodies as data, and logs only IDs and counts.

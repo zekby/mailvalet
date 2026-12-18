@@ -1,13 +1,16 @@
 // The Worker: sign-in, the panel and its API, the MCP endpoints of agents and of managers, short-lived file links, the Telegram
-// webhook, and the gate of agent inboxes (Cloudflare Email Routing, src/gate/). The public pages are static files
-// (src/pages/public.tsx); a request for one never reaches this code.
+// webhook, and the gate of agent inboxes (src/gate/): Cloudflare Email Routing, and the HTTP doors of /api/inbound. The public
+// pages are static files (src/pages/public.tsx); a request for one never reaches this code.
 import { withSentry } from "@sentry/cloudflare";
 import { Hono } from "hono";
 import { contextStorage } from "hono/context-storage";
 import { authFor } from "./auth/auth.ts";
 import { type Env, nowSeconds } from "./core/env.ts";
 import { watch } from "./events/watch.ts";
+import { inboundRoutes } from "./gate/doors/routes.ts";
+import { CLOUDFLARE_CHECK } from "./gate/inbound.ts";
 import { receive } from "./gate/receive.ts";
+import { recheckDomains } from "./domains/sweep.ts";
 import { serveFile } from "./mail/files.ts";
 import { ALL_REGISTRATIONS_AN_HOUR, forEveryone, perIp } from "./guards/limits.ts";
 import { logFailure, sentryOptions, TryLater } from "./core/logs.ts";
@@ -64,6 +67,8 @@ app.route("/consent", consent);
 app.route("/connect", connect);
 app.route("/panel", panel);
 app.route("/api/panel", panelApi);
+// Mail an own domain's relay, Resend account or this copy's MTA hands to the gate (src/gate/doors/).
+app.route("/api/inbound", inboundRoutes);
 app.route("/", account);
 app.notFound(notFound);
 app.onError(failed);
@@ -79,6 +84,8 @@ export const handlers = {
 		if (notSetUp(env).length > 0) return;
 		if (event.cron === SWEEP_CRON) {
 			await sweep(env.DB, nowSeconds()).catch((error: unknown) => logFailure("sweep_failed", error));
+			// Proven domains checked again in DNS, so a proof taken away lapses even when nobody opens the panel.
+			await recheckDomains(env, nowSeconds()).catch((error: unknown) => logFailure("domain_recheck_failed", error));
 			// The bot's webhook and profile, set again each day: a copy that moved or a profile changed in BotFather comes back.
 			if (telegramOn(env)) await ensureBot(env).catch((error: unknown) => logFailure("telegram_setup_failed", error));
 		} else {
@@ -88,7 +95,8 @@ export const handlers = {
 	},
 	// A mail for an agent inbox. A refusal is a permanent SMTP rejection; a throw is a temporary failure the sender tries again.
 	email: async (message, env) => {
-		const received = await receive(env, { to: message.to, raw: message.raw, size: message.rawSize }, nowSeconds());
+		const inbound = { to: message.to, raw: message.raw, size: message.rawSize, door: { kind: "cloudflare" } as const, sender: CLOUDFLARE_CHECK };
+		const received = await receive(env, inbound, nowSeconds());
 		if ("reject" in received) message.setReject(received.reject);
 		if ("retry" in received) throw new TryLater(received.retry);
 	},

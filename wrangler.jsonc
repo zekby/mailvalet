@@ -25,8 +25,9 @@
 	"d1_databases": [{ "binding": "DB", "database_name": "mailvalet", "migrations_dir": "migrations" }],
 	"assets": { "directory": "./public", "binding": "ASSETS" },
 	// Agent inboxes (src/gate/README.md): Cloudflare Email Routing hands their mail to this Worker's `email` handler; the routing rule
-	// is made in the Cloudflare dashboard, never here. To let them send, bind Cloudflare's send_email here as MAIL_OUT (Workers Paid
-	// and a domain onboarded for sending): left out, a copy deploys without it and agent inboxes read and draft only.
+	// is made in the Cloudflare dashboard, never here. Other domains come in at /api/inbound. To let shared and `cloudflare` domains
+	// send, bind Cloudflare's send_email here as MAIL_OUT (Workers Paid and a domain onboarded for sending): left out, a copy deploys
+	// without it, and only own domains with their own SMTP login or Resend key send.
 	// "send_email": [{ "name": "MAIL_OUT" }],
 	// Names the deployed version in error reports (src/core/logs.ts).
 	"version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -35,7 +36,8 @@
 	// What a copy is told about itself (README, Host your own). PUBLIC_URL is its https address with nothing after the host; while it
 	// is empty the build stops and the Worker answers 503 (src/core/setup.ts). OPERATOR is who runs it, named on /privacy and /terms.
 	// More may be added: SENTRY_DSN (error reports, src/core/logs.ts), DAILY_CALLS and DAILY_CALLS_ALL (src/guards/quota.ts), and
-	// for agent inboxes INBOX_DOMAINS (shared domains), INBOX_PROVISIONING and INBOX_SENDING (`off` stops them; src/domains/names.ts).
+	// for agent inboxes INBOX_DOMAINS (shared domains), INBOX_PROVISIONING and INBOX_SENDING (`off` stops them; src/domains/names.ts),
+	// and INBOX_MX for this copy's own MTA (with the secret GATE_HOOK_KEY, src/gate/doors/mta.ts).
 	// Secrets are never here (.dev.vars.example names them): TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, and
 	// {GOOGLE,GITHUB}_CLIENT_{ID,SECRET} for sign-in with those accounts, {GOOGLE,MICROSOFT}_MAIL_CLIENT_{ID,SECRET} with
 	// MICROSOFT_MAIL_TENANT for connecting mailboxes by signing in there (docs/mailbox-sign-in.md), and TELEGRAM_BOT_TOKEN for a
