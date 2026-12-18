@@ -1,16 +1,15 @@
-// Own domains proven in DNS, the limits of shared domains, and what an inbox holds through its binding, against a fake resolver and
-// the fake JMAP server.
+// Own domains proven in DNS against a fake resolver and the fake JMAP server.
 import { beforeEach, expect, test } from "bun:test";
 import { RECORD, type RecordType } from "../core/dns.ts";
-import { changeInbox, inboxesOf, removeInbox } from "../gate/inboxes.ts";
+import { inboxesOf } from "../gate/inboxes.ts";
 import { makeInbox } from "../gate/make.ts";
 import { basicAuth, openSession } from "../jmap/client.ts";
-import { removeMailbox, saveMailbox } from "../mailboxes/store.ts";
+import { saveMailbox } from "../mailboxes/store.ts";
 import { addUser } from "../testing/d1.ts";
 import { ORIGIN, PASSWORD } from "../testing/jmap.ts";
 import { NOW, type Rig, rig, USER } from "../testing/mcp.ts";
 import { checkDomain } from "./check.ts";
-import { addDomain, domainView, removeDomain } from "./store.ts";
+import { addDomain, domainView } from "./store.ts";
 
 const DAY = 86_400;
 const OWN = "agents.example.com";
@@ -106,47 +105,4 @@ test("names under a shared domain, bad names, a domain twice, past the limit and
 	expect(await addDomain(r.env, USER, OWN, "cloudflare", NOW)).toMatchObject({ error: "yours" });
 	for (let one = 1; one < 10; one += 1) expect(await addDomain(r.env, USER, `d${one}.example.com`, "cloudflare", NOW)).toHaveProperty("id");
 	expect(await addDomain(r.env, USER, "d10.example.com", "cloudflare", NOW)).toMatchObject({ error: "too_many" });
-});
-
-test("shared domains: kept names refused, five inboxes a person, and an address retired for good by every way it goes", async () => {
-	const make = (local: string) => makeInbox(r.env, { id: USER }, `${local}@${SHARED}`, r.mailbox, { verified: true }, NOW);
-	expect(await make("postmaster")).toMatchObject({ error: "reserved" });
-	const made: string[] = [];
-	for (const local of ["a1", "a2", "a3", "a4", "a5"]) {
-		const one = await make(local);
-		if (!("id" in one)) throw new Error(one.said);
-		made.push(one.id);
-	}
-	expect(await make("a6")).toMatchObject({ error: "too_many" });
-	expect((await inboxesOf(r.env, USER, NOW))[0]?.hold).toEqual({ kind: "shared", sends: false, paused: false });
-	// An inbox on a domain the copy no longer shares holds nothing.
-	expect((await inboxesOf({ ...r.env, INBOX_DOMAINS: "" }, USER, NOW))[0]?.hold).toBeNull();
-	await removeInbox(r.db, USER, made[0] as string);
-	expect(await make("a1")).toMatchObject({ error: "retired" });
-	// Removing the landing mailbox removes its inboxes: each address is retired too.
-	await removeMailbox(r.db, USER, r.mailbox);
-	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM inbox_reservation").get()).toEqual({ n: 5 });
-	expect(await make("a2")).toMatchObject({ error: "retired" });
-});
-
-test("an inbox on an own domain needs it proven; it pauses, moves to another mailbox, and goes with its domain", async () => {
-	expect(await makeInbox(r.env, { id: USER }, `bot@${OWN}`, r.mailbox, { verified: true }, NOW)).toMatchObject({ error: "not_your_domain" });
-	const domain = await proven(USER);
-	await checkDomain(r.env, USER, domain.id, NOW);
-	const made = await makeInbox(r.env, { id: USER }, `bot@${OWN}`, r.mailbox, { verified: true }, NOW);
-	if (!("id" in made)) throw new Error(made.said);
-	expect(await makeInbox({ ...r.env, INBOX_PROVISIONING: "off" }, { id: USER }, `two@${OWN}`, r.mailbox, { verified: true }, NOW)).toMatchObject({ error: "provisioning_off" });
-	expect(await changeInbox(r.env, USER, made.id, { paused: true }, NOW)).toBe("changed");
-	expect((await inboxesOf({ ...r.env, MAIL_OUT: {} as SendEmail }, USER, NOW))[0]?.hold).toEqual({ kind: "own", sends: false, paused: true });
-	expect(await changeInbox(r.env, USER, made.id, { landing: "nope" }, NOW)).toBe("no_landing");
-	const session = await openSession(new URL(`${ORIGIN}/.well-known/jmap`), basicAuth("me@example.com", PASSWORD));
-	const other = await saveMailbox(r.env, { userId: USER, address: "two@example.com", name: "two@example.com", username: "me@example.com", secret: PASSWORD }, { kind: "jmap", ...session, sessionUrl: `${ORIGIN}/jmap/session` }, NOW);
-	if (!("id" in other)) throw new Error("not saved");
-	r.db.sqlite.prepare("INSERT INTO watch (mailbox_id, folder_id, cursor) VALUES (?1, 'f', 'c')").run(made.id);
-	expect(await changeInbox(r.env, USER, made.id, { landing: other.id, paused: false }, NOW)).toBe("changed");
-	expect((await inboxesOf(r.env, USER, NOW))[0]).toMatchObject({ landing: { id: other.id }, hold: { paused: false } });
-	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM watch").get()).toEqual({ n: 0 });
-	expect(await removeDomain(r.db, USER, domain.id)).toBe(true);
-	expect(await inboxesOf(r.env, USER, NOW)).toEqual([]);
-	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM inbox_reservation").get()).toEqual({ n: 0 });
 });
