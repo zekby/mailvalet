@@ -53,6 +53,14 @@ export function Privacy(props: { env: Env }) {
 						through us, kept about a day.
 					</li>
 					<li>
+						<strong>Your domains and agent inboxes:</strong> each domain's name, its proof token and states, how its mail comes in and goes out with the relay
+						secret, Resend key or SMTP login you gave (encrypted), and the outcome of each check as a code, kept 30 days. Each inbox's address, the mailbox it
+						lands in and who may write to it. A removed shared address only as a keyed hash, so it is never given again; a delivery claim, also a hash, two days.
+					</li>
+					<li>
+						<strong>Notices:</strong> which notice mails you turned off, and the address and secret of a notice webhook you add, encrypted.
+					</li>
+					<li>
 						<strong>Telegram, if you connect it:</strong> your chat's id and switches, and for each send it told you of, the message's id and when its draft was
 						shown.
 					</li>
@@ -64,9 +72,10 @@ export function Privacy(props: { env: Env }) {
 
 				<h2>Mail we send you</h2>
 				<p>
-					Sign-in codes, a notice when an agent asks to send a mail (naming the agent and the mailbox, never the mail), and a notice when a mailbox's mail server
-					stops taking its app password or sign-in (naming only the mailbox address). Nothing else: no newsletters, no marketing. With Telegram connected, these
-					notices go there instead.
+					Sign-in codes, a notice when an agent asks to send a mail (naming the agent and the mailbox, never the mail), a notice when a mailbox's mail server
+					stops taking its app password or sign-in (naming only the mailbox address), and a notice when a domain of yours lapses (naming only the domain).
+					Nothing else: no newsletters, no marketing. You can turn each notice off in Settings. With Telegram connected, these notices go there instead. A
+					notice webhook you add is told the kind of notice and ids only.
 				</p>
 
 				<h2>Cookies</h2>
@@ -116,6 +125,9 @@ export function Privacy(props: { env: Env }) {
 						<strong>Google or GitHub</strong>, only if you sign in with one of them. They learn that you signed in to Mailvalet.
 					</li>
 					<li>
+						<strong>Microsoft or Google</strong>, only if you connect a mailbox by signing in there. They learn that Mailvalet reaches that mailbox for you.
+					</li>
+					<li>
 						<strong>Your mail server</strong> and <strong>the AI apps you connect</strong>, as described above.
 					</li>
 				</ul>
@@ -124,7 +136,8 @@ export function Privacy(props: { env: Env }) {
 				<h2>Deleting</h2>
 				<p>
 					Removing a mailbox deletes its stored password or tokens, the access agents had to it, its webhooks and folder cursors, and its drafts and approvals records.
-					Deleting your account in the panel removes your account, mailboxes, agents, access, webhooks, approvals, record and counters at once. Revoke the app
+					Removing a domain removes its inboxes and their access. Deleting your account in the panel removes your account, mailboxes, domains, agent inboxes,
+					agents, access, webhooks, approvals, notices, record and counters at once. Revoke the app
 					password at your mail server too, since only your server can cancel it. Access given by signing in at your provider is taken back there where the
 					provider allows it; you can also end it in your account's settings at the provider.
 				</p>

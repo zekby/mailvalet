@@ -16,7 +16,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | Path | What it does |
 |---|---|
 | `src/index.ts` | Routes: sign-in, `/consent`, `/panel`, `/api/panel`, `/api/inbound`, `/mcp`, `/mcp/manage`, `/file/:token`; `email` handler. |
-| `src/core/` | Env, `setup.ts`, crypto, bounds, logs, `shield.ts`, `metrics.ts`, DoH `dns.ts`. |
+| `src/core/` | Env and `env-keys.ts`, `setup.ts`, crypto, bounds, logs, `shield.ts`, `metrics.ts`, DoH `dns.ts`. |
 | `src/auth/` | better-auth, `SIGN_IN_ALLOW` (`allow.ts`), sessions, account pause and delete, agent keys. |
 | `src/guards/` | Abuse `limits.ts`, `attempts.ts`, daily call `quota.ts`, daily `sweep.ts`. |
 | `src/mcp/` | `POST /mcp`, the server, the call gate (`call.ts`), MCP Tasks, activity. |
@@ -66,7 +66,7 @@ How rules are enforced:
 
 1. `tools/list` names only tools a live grant opens.
 2. Every search carries the rules as a filter; every mail read back is checked again (`readable`, `src/tools/view.ts`).
-3. A sender rule counts only a DMARC pass: `Authentication-Results` under a trusted authserv-id (`src/mail/verified.ts`), else Mailvalet's own DKIM and DMARC check, mail up to 1 MiB (`src/mail/sender-check.ts`).
+3. A sender rule counts only a DMARC pass: `Authentication-Results` under a trusted authserv-id (`src/mail/verified.ts`), else Mailvalet's own DKIM and DMARC check: up to 1 MiB, 10 mails a call (`src/mail/sender-check.ts`).
 4. Sign-in codes, password resets and security alerts stay hidden unless opened (best-effort scan).
 5. `send_mail` sends only drafts the same agent wrote (`draft`), re-read and re-checked at send time, each taking a day slot (`send_slot`).
 6. Under `ask`, a send waits; a yes moves `waiting -> running` atomically, so it sends once.
@@ -82,17 +82,17 @@ How rules are enforced:
 
 Mail text is treated as hostile:
 
-- HTML becomes plain text without scripts, styles, pictures and hidden elements (`src/text/clean.ts`, `hidden.ts`); color-hidden text is not caught.
+- HTML becomes plain text without scripts, styles, pictures, hidden elements (`src/text/clean.ts`, `hidden.ts`); color-hidden text stays.
 - Zero-width and direction characters and Unicode tags are removed; names, addresses, subjects, file names pass `lineOf`.
 - Every body sits inside a per-answer random fence (`src/text/fence.ts`), marked as data.
 - Draft HTML from agent Markdown escapes raw HTML; images become text (`src/text/markdown.ts`).
-- PDF text and invites are fenced, pictures never decoded; other files download as an opaque type via a 10-minute sealed link, checked at each use (`src/mail/files.ts`).
+- PDF text and invites are fenced, pictures never decoded; other files are opaque downloads by a 10-minute sealed link, checked at each use (`src/mail/files.ts`).
 
 This cannot make `full` safe; levels and send rules bound the harm.
 
 ## Where the password goes
 
-Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames; the person approves one result, bound to one HTTPS origin or one IMAP/SMTP pair with ports. IMAP: TLS on 993; SMTP: TLS on 465 or STARTTLS on 587, signed in.
+Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames; the person approves one result: one HTTPS origin or one IMAP/SMTP pair with ports. IMAP: TLS on 993; SMTP: TLS on 465 or STARTTLS on 587, signed in.
 
 A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its fixed IMAP and SMTP hosts, the refresh token and client secret only to its token address (`places.ts`); refreshes compare and swap.
 
@@ -104,10 +104,10 @@ A domain's relay secret only signs; its Resend key and SMTP password go only to 
 |---|---|
 | `mailbox` | Address, server URLs, username, sealed app password or token bundle, `auth_revision`; an inbox's landing and folder. |
 | `gate_delivery` | Inbox delivery claims (HMAC, state, mail id). Two days. |
-| `inbox_domain`, `domain_claim`, `domain_operation`, `inbox_binding`, `inbox_reservation` | Inbox domains with sealed provider and carrier settings, DNS proofs, checks, each inbox's domain and pause, retired shared addresses (HMAC). |
+| `inbox_domain`, `domain_claim`, `domain_operation`, `inbox_binding`, `inbox_reservation` | Domains (sealed provider and carrier), proofs, checks, inbox bindings and pause, retired shared addresses (HMAC). |
 | `grant` | Agent, mailbox, level, rules, end time, revision. |
 | `agent_key`, `manager` | Key hashes; a manager's name, permissions, end time. |
-| `draft`, `ask`, `ask_alias`, `send_slot` | Which agent wrote which draft, sends waiting or answered and their earlier draft ids, each send of the last day: ids and state only. |
+| `draft`, `ask`, `ask_alias`, `send_slot` | Drafts by agent, sends and their earlier draft ids, the last day's sends: ids and state only. |
 | `hook`, `watch`, `hook_retry` | Webhooks (sealed), folder cursors, retry mail ids. |
 | `activity` | Each call and event: agent, mailbox, tool, outcome, mail ids/counts, refusal words, shield counts. 30 days. |
 | `setting`, `notify_setting` | Pause, notices (sealed webhook). |
@@ -121,14 +121,9 @@ Calls are counted per person and globally (`quota.ts`), stopping past either lim
 
 ## Deploying
 
-`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. A copy is told:
-
-- `vars`: `PUBLIC_URL` (its address, never read from a request), `CONTACT_EMAIL`, `MAIL_FROM`, `SMTP_HOST`, `OPERATOR`; `PDF_TEXT=off`: PDFs as links (Workers Free); `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`, `INBOX_MX`.
-- Worker secrets: `TOKEN_KEY`, `AUTH_SECRET`, `SIGN_IN_ALLOW` (unset: nobody signs in), `SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `GATE_HOOK_KEY`, sign-in client values, and mailbox sign-in ones (`docs/mailbox-sign-in.md`).
-
-Without valid `PUBLIC_URL`, `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503.
+`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. Each key of `Env` is a var, a secret or a binding in `src/core/env-keys.ts` (`/docs#settings`, `/llms.txt`); `src/core/env-parity.test.ts` holds `wrangler.jsonc`, `.dev.vars.example`, `createServerEnv` and the hosted deploy to it. Without valid `PUBLIC_URL` (never read from a request), `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503; unset `SIGN_IN_ALLOW`: nobody signs in.
 
 - **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades.
-- **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`).
+- **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`); vars and secrets are lines of `.env`.
 - **Discovery**: `server.json` (MCP Registry), `/llms.txt`, `/robots.txt`, `/sitemap.xml`.
-- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`; `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets, builds end before the Cloudflare token, `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`); a copy has none.
+- **The hosted service**: `.github/workflows/deploy.yml` on a push to `main`; `scripts/hosted.ts` fills `wrangler.jsonc` from Actions variables and secrets (each var checked, an optional one left out while unset, no value printed), builds end before the Cloudflare token, `scripts/smoke.ts` checks the live service. `METRICS_DATASET` binds anonymous counts (`src/core/metrics.ts`); a copy has none.

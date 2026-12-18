@@ -12,6 +12,7 @@ services:
       - /tmp
     ports:
       - "127.0.0.1:8787:8787"
+    # Every var and secret of the copy, as .dev.vars.example names them (src/core/env-keys.ts).
     env_file:
       - .env
     environment:

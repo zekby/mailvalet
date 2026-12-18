@@ -31,10 +31,11 @@ MCP endpoint: `https://mailvalet.app/mcp` (or `https://<your-host>/mcp`; one-cli
 | `ask` | Also send (`send_mail`), after your yes in the panel for each mail. |
 | `full` | Also send without asking, inside the send rules. |
 
-Grants narrow access by folders, DMARC-verified senders, recipients, recency, send caps, expiry, and a global pause switch.
+Grants narrow access by folders, DMARC-verified senders, recipients, recency, send caps, expiry, and a global pause switch. Where a mail server's own results cannot be trusted (Microsoft 365, Outlook.com, your own server), Mailvalet checks the sender's DKIM and DMARC itself over DNS over HTTPS, within a fixed budget per call.
 
 - **8 MCP tools** ([contracts](src/tools/README.md)): `list_mailboxes`, `search_mail`, `read_mail`, `get_attachment` (inline text, PDF, images, calendar invites), `get_code`, `draft_mail`, `send_mail`, `organize_mail`, plus MCP Tasks and Events (polling and webhooks).
-- **Agent inboxes** ([details](src/gate/README.md)): dedicated agent addresses, stamped and isolated inside your mailbox. Mail comes in through Cloudflare Email Routing, your own Cloudflare account with the [relay Worker](deploy/cloudflare-email-relay/README.md), your Resend account, or your own MTA; it goes out through Cloudflare, your SMTP server or Resend.
+- **Agent inboxes** ([details](src/gate/README.md), [domains](src/domains/README.md)): dedicated agent addresses, stamped and isolated inside your mailbox, on a domain you prove with one TXT record. Mail comes in for free through your own Cloudflare account with the [relay Worker](deploy/cloudflare-email-relay/README.md), your Resend account, the copy's Cloudflare Email Routing, or its own MTA (MTA Hooks); it goes out through Cloudflare, your SMTP login or your Resend key. Optional shared domains (`INBOX_DOMAINS`) give a few reply-only inboxes per person with abuse caps. Inboxes pause and move to another mailbox.
+- **Panel controls**: end an agent's webhooks, sign out other browsers, export activity as CSV or JSON Lines, check a mailbox's login and folders now, edit a waiting send before approving it (revision-guarded), switch each notice mail, and add a notice webhook signed as Standard Webhooks.
 - **Mail providers** ([sign-in setup](docs/mailbox-sign-in.md)): JMAP, IMAP/SMTP over TLS with app passwords, plus Microsoft 365, Outlook and Gmail OAuth sign-in.
 - **Telegram** ([rules](src/telegram/README.md)): sends waiting and security alerts on your phone, `/pause` and `/lock`, and an opt-in yes after the draft is shown. One secret, `TELEGRAM_BOT_TOKEN` (`bun run telegram`).
 - **Zero mail storage** ([security](https://mailvalet.app/security)): proxies live from your mail server, strips hidden HTML/text, fences bodies as data, and logs only IDs and counts.
@@ -48,14 +49,14 @@ Fits Cloudflare's free plan: 1 Worker, 1 D1. Stores no mail. Full guide: [docs](
 <details>
 <summary>Cloudflare (button or CLI)</summary>
 
-Set `PUBLIC_URL` (clean `https://` origin), `TOKEN_KEY` (`openssl rand -base64 32`), `AUTH_SECRET` (`openssl rand -base64 48`), and `SIGN_IN_ALLOW` (emails, `*@domain`, or `*`). From a clone, run `bun install && bun run setup` to deploy and `bun run upgrade` to pull updates.
+Set `PUBLIC_URL` (clean `https://` origin), `TOKEN_KEY` (`openssl rand -base64 32`), `AUTH_SECRET` (`openssl rand -base64 48`), and `SIGN_IN_ALLOW` (emails, `*@domain`, or `*`). From a clone, run `bun install && bun run setup` to deploy and `bun run upgrade` to pull updates. Every optional var, secret and binding: [/docs#settings](https://mailvalet.app/docs#settings) (`src/core/env-keys.ts`).
 
 </details>
 
 <details>
 <summary>Docker / VPS</summary>
 
-Copy `.dev.vars.example` to `.env`, set `PUBLIC_URL` and `CONTACT_EMAIL`, and run `docker compose up -d` (SQLite in `/data`, health check at `/healthz`). Behind a reverse proxy, set `CLIENT_IP_HEADER` and pass `Host` on.
+Copy `.dev.vars.example` to `.env`, fill in the secrets, uncomment `PUBLIC_URL` and `CONTACT_EMAIL`, and run `docker compose up -d` (SQLite in `/data`, health check at `/healthz`). Every commented line is an optional setting the server reads. Behind a reverse proxy, set `CLIENT_IP_HEADER` and pass `Host` on.
 
 </details>
 

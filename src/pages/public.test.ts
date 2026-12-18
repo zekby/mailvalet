@@ -54,20 +54,45 @@ test("the provider table names each common provider, and Proton as not supported
 	expect(html).toContain('id="providers"');
 });
 
-test("agent inboxes show only on a copy with a shared domain, and never name it", async () => {
-	const without = await (await publicPages.request("/", {}, env)).text();
-	expect(without).not.toContain('id="inboxes"');
+test("agent inboxes show while a copy makes them, tell of a shared domain only where there is one, and never name it", async () => {
+	const SHARED = "reply-only inboxes on a domain shared here";
+	const own = await (await publicPages.request("/", {}, env)).text();
+	expect(own).toContain('id="inboxes"');
+	expect(own).toContain('href="/docs#inboxes"');
+	expect(own).not.toContain(SHARED);
 	const broken = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "not a domain" })).text();
-	expect(broken).not.toContain('id="inboxes"');
-	const withInboxes = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "agents.example.org" })).text();
-	expect(withInboxes).toContain('id="inboxes"');
-	expect(withInboxes).not.toContain("agents.example.org");
+	expect(broken).not.toContain(SHARED);
+	const shared = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "agents.example.org" })).text();
+	expect(shared).toContain(SHARED);
+	expect(shared).not.toContain("agents.example.org");
+	const off = await (await publicPages.request("/", {}, { ...env, INBOX_DOMAINS: "agents.example.org", INBOX_PROVISIONING: "off" })).text();
+	expect(off).not.toContain('id="inboxes"');
+});
+
+test("/docs and /security tell of agent inboxes, the panel's controls and the sender check", async () => {
+	const docs = await (await publicPages.request("/docs", {}, env)).text();
+	for (const id of ["settings", "inboxes", "panel"]) expect(docs).toContain(`id="${id}"`);
+	expect(docs).toContain("Standard Webhooks");
+	expect(docs).toContain("JSON Lines");
+	expect(docs).toContain("<code>next_offset</code>");
+	const security = await (await publicPages.request("/security", {}, env)).text();
+	for (const id of ["inboxes", "panel"]) expect(security).toContain(`id="${id}"`);
+	expect(security).toContain("Outlook.com");
 });
 
 test("the gallery's Ask first example shows the waiting note", async () => {
 	const html = await (await publicPages.request("/", {}, env)).text();
 	expect(html).toContain('<p class="ask-note body-6" data-ask="true">');
 	expect(html).toContain("Waiting for your yes in the panel.");
+});
+
+test("/privacy tells of domains, inboxes and notices, and only it and /terms name the operator", async () => {
+	const named = { ...env, OPERATOR: "Example Operator LLC" };
+	const privacy = await (await publicPages.request("/privacy", {}, named)).text();
+	expect(privacy).toContain("Your domains and agent inboxes");
+	expect(privacy).toContain("You can turn each notice off in Settings");
+	expect(privacy).toContain("Example Operator LLC");
+	for (const path of ["/", "/docs", "/security", "/llms.txt"]) expect(await (await publicPages.request(path, {}, named)).text()).not.toContain("Example Operator LLC");
 });
 
 test("/privacy tells of the counts only on a copy that keeps them", async () => {

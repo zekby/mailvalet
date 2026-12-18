@@ -1,7 +1,7 @@
 import type { Env } from "../core/env.ts";
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { Gallery } from "./home/gallery.tsx";
-import { Inboxes } from "./home/inboxes.tsx";
+import { Inboxes, offersInboxes } from "./home/inboxes.tsx";
 import { Providers } from "./home/providers.tsx";
 import { Questions } from "./home/questions.tsx";
 import { Shield } from "./home/shield.tsx";
@@ -20,7 +20,7 @@ function Hero() {
 			</svg>
 			<h1 id="intro" class="heading-1 ink">Email for AI agents.<br />You set the rules.</h1>
 			<p class="hero-copy">
-				An open-source MCP server for your own mailbox.{" "}
+				An open-source MCP server for your own mailbox and agent inboxes.{" "}
 				<br class="max-lg:hidden" />Choose what each agent can read, draft, and send, or self-host on Cloudflare.
 			</p>
 			<div class="hero-actions">
@@ -40,7 +40,7 @@ function Permissions() {
 	const benefits = [
 		{ icon: "icon-[ph--folder-simple]", title: "Keep work separate", body: "Limit an agent to a project folder, a sender, or the last seven days." },
 		{ icon: "icon-[ph--paper-plane-tilt]", title: "Get the last word", body: "Review each draft before it goes out, or allow replies to specific recipients." },
-		{ icon: "icon-[ph--clock]", title: "End access on time", body: `Set an expiry, pause all agents, or check the last ${ACTIVITY_DAYS} days of activity.` },
+		{ icon: "icon-[ph--clock]", title: "End access on time", body: `Set an expiry, pause all agents, or check and export the last ${ACTIVITY_DAYS} days of activity.` },
 	];
 	return (
 		<section class="wrap permissions" aria-labelledby="control">
@@ -150,7 +150,7 @@ export function Home({ env }: { env: Env }) {
 			<SelfHost />
 			<Steps address={`${env.PUBLIC_URL}/mcp`} />
 			<div class="wrap">
-				<Questions calls={dailyCalls(env)} />
+				<Questions calls={dailyCalls(env)} inboxes={offersInboxes(env)} />
 				<Invitation />
 			</div>
 		</Page>

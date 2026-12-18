@@ -13,7 +13,7 @@ export const MAIL_PROVIDER_ROWS: readonly Provider[] = [
 	{
 		name: "Microsoft 365 and Outlook.com",
 		protocol: "IMAP and SMTP",
-		how: "Microsoft sign-in only, where the copy turns it on; no app password. Sender rules show no mail here: use a folder rule.",
+		how: "Microsoft sign-in only, where the copy turns it on; no app password. Sender rules count mail Mailvalet checks itself by DKIM and DMARC.",
 		support: "some",
 	},
 	{ name: "Proton Mail", protocol: "None", how: "Opens only in Proton’s own apps and takes no app password.", support: "no" },

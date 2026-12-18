@@ -1,5 +1,7 @@
-# The secrets of a copy. The Deploy to Cloudflare page asks for each one; package.json says what each is for.
-# On your own machine: copy this file to .dev.vars (never committed), fill it in, and add the two lines the README names.
+# The settings of a copy (src/core/env-keys.ts says each; /docs#settings lists them). The Deploy to Cloudflare page asks for each
+# line below that is not a comment; package.json says what each is for.
+# On your own machine: copy this file to .dev.vars (never committed), fill it in, and uncomment PUBLIC_URL and CONTACT_EMAIL.
+# Docker and the standalone server: copy it to .env, the same way. A commented line is a setting you may add.
 
 # 32 random bytes, base64: openssl rand -base64 32
 TOKEN_KEY=
@@ -10,7 +12,28 @@ SIGN_IN_ALLOW=
 # The password of MAIL_FROM on SMTP_HOST. Empty: no mail is sent, and a local run prints the sign-in code in its log.
 SMTP_PASSWORD=
 
+# Vars, in wrangler.jsonc on Cloudflare. For .dev.vars or .env, uncomment the ones you set here.
+# PUBLIC_URL=http://localhost:8787
+# CONTACT_EMAIL=
+# MAIL_FROM=
+# SMTP_HOST=
+# OPERATOR=
+# Login host and trusted Authentication-Results id pairs for sender rules (docs/mailbox-sign-in.md). Others: DKIM and DMARC.
+# TRUSTED_AUTHSERV_IDS=imap.example.com=mx.example.com
+# off: a PDF comes as a link and is never parsed.
+# PDF_TEXT=off
+# Tool calls a day, per person and for everyone (src/guards/quota.ts).
+# DAILY_CALLS=2000
+# DAILY_CALLS_ALL=50000
+
+# Optional: sign-in with Google or GitHub. Each shows once both of its values are set.
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# GITHUB_CLIENT_ID=
+# GITHUB_CLIENT_SECRET=
+
 # Optional: connecting a mailbox by signing in at its provider instead of with an app password (docs/mailbox-sign-in.md).
+# MICROSOFT_MAIL_TENANT is a var: the tenant id of a single-organization app.
 # MICROSOFT_MAIL_CLIENT_ID=
 # MICROSOFT_MAIL_CLIENT_SECRET=
 # MICROSOFT_MAIL_TENANT=

@@ -68,11 +68,14 @@ const KNOWN = new Map<string, string[]>([
 	["imap.mail.yahoo.com", ["yahoo.com"]],
 ]);
 
+/** An authserv-id TRUSTED_AUTHSERV_IDS may name, lowercased. */
+export const AUTHSERV_ID = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
 export function trustOf(serverHost: string, configured = ""): readonly string[] {
 	const host = serverHost.toLowerCase();
 	const ids = configured.toLowerCase().split(",").flatMap((entry) => {
 		const [login, id, ...extra] = entry.trim().split("=");
-		return login === host && id && !extra.length && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(id) ? [id] : [];
+		return login === host && id && !extra.length && AUTHSERV_ID.test(id) ? [id] : [];
 	});
 	return ids.length ? ids : KNOWN.get(host) ?? [];
 }

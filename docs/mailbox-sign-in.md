@@ -12,7 +12,7 @@ The callback address of each app is `<PUBLIC_URL>/connect/<provider>/callback`, 
 4. API permissions: add Office 365 Exchange Online delegated `IMAP.AccessAsUser.All` and `SMTP.Send`, and Microsoft Graph `offline_access`.
 5. Certificates and secrets: make a client secret. Note its end date and make a new one before then.
 6. Set `MICROSOFT_MAIL_CLIENT_ID` (the Application (client) ID) and `MICROSOFT_MAIL_CLIENT_SECRET` (the secret's value).
-7. Single organization only: set `MICROSOFT_MAIL_TENANT` to the Directory (tenant) ID. Unset, the app uses `common`.
+7. Single organization only: set the var `MICROSOFT_MAIL_TENANT` (`wrangler.jsonc` `vars`, or `.env` for Docker) to the Directory (tenant) ID. Unset, the app uses `common`.
 
 A work account needs IMAP and SMTP AUTH on for the mailbox: an organization that turned them off cannot be connected this way. Work accounts outside your organization may need their admin's consent unless the app's publisher is verified.
 

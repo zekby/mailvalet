@@ -3,19 +3,24 @@ import { ASK_DAYS } from "../asks/store.ts";
 import { CODE_MINUTES } from "../auth/auth.ts";
 import type { Env } from "../core/env.ts";
 import { LEVELS, type Level } from "../grants/rules.ts";
+import { CHECK_BYTES_MAX, CHECKS_MAX } from "../mail/sender-check.ts";
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { TOOLS } from "../tools/registry.ts";
 import { ClientsSection } from "./docs-clients.tsx";
+import { InboxesSection } from "./docs-inboxes.tsx";
 import { ManagersSection } from "./docs-managers.tsx";
+import { PanelSection } from "./docs-panel.tsx";
 import { LimitsSection, ToolsSection } from "./docs-reference.tsx";
 import { RulesSection } from "./docs-rules.tsx";
 import { SelfHostSection } from "./docs-self-host.tsx";
+import { SettingsSection } from "./docs-settings.tsx";
 import { Article, Code } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
 import { LEVEL_TEXT, levelsFor } from "./ui/site.ts";
 
 const SECTIONS = [
 	{ id: "self-host", label: "Host your own" },
+	{ id: "settings", label: "Settings" },
 	{ id: "start", label: "Before you start" },
 	{ id: "clients", label: "Add it to your AI app" },
 	{ id: "keys", label: "Key agents" },
@@ -23,7 +28,9 @@ const SECTIONS = [
 	{ id: "rules", label: "Rules" },
 	{ id: "tools", label: "Tools" },
 	{ id: "approvals", label: "Approvals and the record" },
+	{ id: "panel", label: "Your panel" },
 	{ id: "events", label: "Tasks and events" },
+	{ id: "inboxes", label: "Agent inboxes and domains" },
 	{ id: "managers", label: "Managers" },
 	{ id: "limits", label: "Limits" },
 ] as const;
@@ -43,6 +50,7 @@ export function Docs(props: { env: Env }) {
 				cta
 			>
 				<SelfHostSection site={props.env.PUBLIC_URL} />
+				<SettingsSection />
 
 				<h2 id="start">Before you start</h2>
 				<ol>
@@ -51,8 +59,8 @@ export function Docs(props: { env: Env }) {
 						GitHub with an account you made by code, connect it under Settings.
 					</li>
 					<li>
-						In your <a href="/panel">panel</a>, connect a mailbox: its address and an app password. Mailvalet finds your mail server from the address. You can
-						also type the server names.
+						In your <a href="/panel">panel</a>, connect a mailbox: its address and an app password, or a sign-in at Microsoft or Google where this copy offers
+						one. Mailvalet finds your mail server from the address. You can also type the server names.
 					</li>
 					<li>Add Mailvalet to your AI app, below. When it signs in, you pick its level in each mailbox.</li>
 				</ol>
@@ -71,8 +79,9 @@ export function Docs(props: { env: Env }) {
 				<p>
 					A provider that gives no app password for mail connects only where this copy offers a sign-in at that provider in the connect dialog. Over IMAP a mail that moves to another
 					folder gets a new id, and a mailbox sends as its own address only. A rule on senders shows a mail only when its sender passed DMARC: as your provider
-					wrote at the top of the mail's headers, or, with a provider whose results Mailvalet does not trust, such as Microsoft 365, as Mailvalet checks the mail's
-					DKIM and DMARC itself, for mail up to 1 MiB.
+					wrote at the top of the mail's headers, or, with a server whose results Mailvalet does not trust, such as Microsoft 365, Outlook.com or your own server, as
+					Mailvalet checks the mail's DKIM and DMARC itself: mail up to {CHECK_BYTES_MAX / 1_048_576} MiB, {CHECKS_MAX} mails a call. A search past that
+					answers a <code>next_offset</code> to go on from, and events tell of the rest on a later run.
 				</p>
 				<p>The MCP address is:</p>
 				<Code label="MCP address">{mcp}</Code>
@@ -124,6 +133,8 @@ export function Docs(props: { env: Env }) {
 				</p>
 				<p>One switch in the panel pauses every agent at once. While paused, every call is refused; the access you gave stays as it was.</p>
 
+				<PanelSection />
+
 				<h2 id="events">Tasks and events</h2>
 				<p>Two MCP extensions, for an app that speaks them. An app that does not uses the tools as they are.</p>
 				<h3>Tasks</h3>
@@ -151,6 +162,7 @@ export function Docs(props: { env: Env }) {
 					the access back ends the webhook. Events that told an agent of mail are on your record.
 				</p>
 
+				<InboxesSection />
 				<ManagersSection mcp={mcp} />
 				<LimitsSection env={props.env} />
 			</Article>

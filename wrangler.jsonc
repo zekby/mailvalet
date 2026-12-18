@@ -33,15 +33,13 @@
 	"version_metadata": { "binding": "CF_VERSION_METADATA" },
 	// The stylesheet, fonts and public pages in public/ are built, not committed (bun run build:ui, bun run build:pages). The panel app in public/_panel too (web/, bun run build:web).
 	"build": { "command": "bun run build:ui && bun run build:pages", "watch_dir": ["src", "ui"] },
-	// What a copy is told about itself (README, Host your own). PUBLIC_URL is its https address with nothing after the host; while it
-	// is empty the build stops and the Worker answers 503 (src/core/setup.ts). OPERATOR is who runs it, named on /privacy and /terms.
-	// More may be added: SENTRY_DSN (error reports, src/core/logs.ts), DAILY_CALLS and DAILY_CALLS_ALL (src/guards/quota.ts), and
-	// for agent inboxes INBOX_DOMAINS (shared domains), INBOX_PROVISIONING and INBOX_SENDING (`off` stops them; src/domains/names.ts),
-	// and INBOX_MX for this copy's own MTA (with the secret GATE_HOOK_KEY, src/gate/doors/mta.ts).
-	// Secrets are never here (.dev.vars.example names them): TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, and
-	// {GOOGLE,GITHUB}_CLIENT_{ID,SECRET} for sign-in with those accounts, {GOOGLE,MICROSOFT}_MAIL_CLIENT_{ID,SECRET} with
-	// MICROSOFT_MAIL_TENANT for connecting mailboxes by signing in there (docs/mailbox-sign-in.md), and TELEGRAM_BOT_TOKEN for a
-	// Telegram bot (bun run telegram, src/telegram/README.md).
+	// What a copy is told about itself (src/core/env-keys.ts says each, /docs#settings lists them). PUBLIC_URL is its https address
+	// with nothing after the host; while it is empty the build stops and the Worker answers 503 (src/core/setup.ts). OPERATOR is who
+	// runs it, named on /privacy and /terms. More vars may be added: SENTRY_DSN, TRUSTED_AUTHSERV_IDS, PDF_TEXT, DAILY_CALLS,
+	// DAILY_CALLS_ALL, INBOX_DOMAINS, INBOX_PROVISIONING, INBOX_SENDING, INBOX_MX and MICROSOFT_MAIL_TENANT.
+	// Secrets are never here (.dev.vars.example names them): TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, GATE_HOOK_KEY,
+	// GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_MAIL_CLIENT_ID,
+	// GOOGLE_MAIL_CLIENT_SECRET, MICROSOFT_MAIL_CLIENT_ID, MICROSOFT_MAIL_CLIENT_SECRET and TELEGRAM_BOT_TOKEN.
 	"vars": {
 		"PUBLIC_URL": "",
 		"CONTACT_EMAIL": "",

@@ -50,3 +50,45 @@ test("hostedWrangler binds the counts dataset only when one is named, and checks
 test("the file a copy deploys binds no counts dataset", () => {
 	expect((Bun.JSONC.parse(WRANGLER) as { analytics_engine_datasets?: unknown }).analytics_engine_datasets).toBeUndefined();
 });
+
+const OPTIONAL = {
+	TRUSTED_AUTHSERV_IDS: "imap.mail.example=mx.mail.example, mail.team.example=mx.team.example",
+	PDF_TEXT: "off",
+	DAILY_CALLS: "5000",
+	DAILY_CALLS_ALL: "100000",
+	// Inbox domains take an ICANN suffix (src/domains/names.ts), so these are not under .example.
+	INBOX_DOMAINS: "agents.example.com, agents.example.org",
+	INBOX_PROVISIONING: "on",
+	INBOX_SENDING: "off",
+	INBOX_MX: "mx1.example.com,mx2.example.com",
+	MICROSOFT_MAIL_TENANT: "01234567-89ab-cdef-0123-456789abcdef",
+};
+
+test("the optional vars are written trimmed when set, and left out when blank or unset", () => {
+	const set = settingsOf({ ...ENV, ...OPTIONAL, DAILY_CALLS: " 5000 " });
+	if (!("settings" in set)) throw new Error("settings did not read");
+	const vars = (Bun.JSONC.parse(hostedWrangler(WRANGLER, set.settings)) as { vars: Record<string, string> }).vars;
+	expect(vars).toMatchObject(OPTIONAL);
+
+	const blank = settingsOf({ ...ENV, ...Object.fromEntries(Object.keys(OPTIONAL).map((name) => [name, " "])) });
+	if (!("settings" in blank)) throw new Error("settings did not read");
+	const plain = (Bun.JSONC.parse(hostedWrangler(WRANGLER, blank.settings)) as { vars: Record<string, string> }).vars;
+	for (const name of Object.keys(OPTIONAL)) expect(plain[name]).toBeUndefined();
+});
+
+test("a malformed optional var stops the deploy by its name, never its value", () => {
+	const wrong = {
+		TRUSTED_AUTHSERV_IDS: "imap.mail.example",
+		PDF_TEXT: "OFF",
+		DAILY_CALLS: "0",
+		DAILY_CALLS_ALL: "lots",
+		INBOX_DOMAINS: "agents.example.com, 10.0.0.1",
+		INBOX_PROVISIONING: "no",
+		INBOX_SENDING: "false",
+		INBOX_MX: "not a host",
+		MICROSOFT_MAIL_TENANT: "tenant/../x",
+	};
+	const read = settingsOf({ ...ENV, ...wrong });
+	expect(read).toEqual({ missing: [], malformed: Object.keys(wrong) });
+	expect(JSON.stringify(read)).not.toContain("10.0.0.1");
+});
