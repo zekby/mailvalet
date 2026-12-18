@@ -2,64 +2,20 @@
 import { Hono } from "hono";
 import * as z from "zod";
 import { isPaused } from "../../auth/account.ts";
+import { draftsBy } from "../../asks/drafts.ts";
 import { PAUSED_YES, runAsk } from "../../asks/run.ts";
-import { type Ask, decide, settleAsks } from "../../asks/store.ts";
-import { type Env, nowSeconds } from "../../core/env.ts";
-import { addressesOf } from "../../mail/model.ts";
-import { MailServerError } from "../../mail/server.ts";
-import { type Mailbox, mailboxOf, markMailbox, withServer } from "../../mailboxes/store.ts";
-import { bodyOf } from "../../tools/read.ts";
+import { decide, settleAsks } from "../../asks/store.ts";
+import { nowSeconds } from "../../core/env.ts";
+import { later } from "../../core/later.ts";
+import { followAsk } from "../../telegram/follow.ts";
 import { ASKS_ONLY, asksPage, asksPageSize } from "../queries/asks.ts";
 import { body, oneOf, PAGE, type PanelEnv, query, refuse, WORD } from "./http.ts";
 import { namesFor } from "../queries/names.ts";
 import type { Answered, AsksPage, AskView } from "../types.ts";
 
-/** A waiting send's text is shown in full up to this; past it `cut` tells the person they did not see all of it. */
-const DRAFT_CHARS = 200_000;
-
 export const ANSWER = z.object({ yes: z.boolean() });
 /** The waiting sends without `only`. `agent` (a clientId) and `mailbox` (an id) narrow the list. */
 export const ASKS_QUERY = z.object({ only: oneOf(ASKS_ONLY), agent: WORD, mailbox: WORD, page: PAGE });
-
-type Drafts = Map<string, AskView["mail"]>;
-
-/** The drafts of the waiting asks of one mailbox, read from the mail server in one request; none when it does not answer. */
-async function draftsOf(env: Env, box: Mailbox, asks: Ask[]): Promise<Drafts> {
-	const drafts: Drafts = new Map();
-	if (box.error || asks.length === 0) return drafts;
-	try {
-		for (const mail of await withServer(env, box, (server) => server.fulls(asks.map((ask) => ask.emailId), false))) {
-			const text = bodyOf(mail);
-			drafts.set(mail.id, {
-				from: mail.from?.[0]?.email ?? "",
-				to: addressesOf(mail.to),
-				cc: addressesOf(mail.cc),
-				bcc: addressesOf(mail.bcc),
-				subject: mail.subject ?? "",
-				text: text.slice(0, DRAFT_CHARS),
-				cut: text.length > DRAFT_CHARS,
-				files: mail.attachments.map((file, index) => file.name ?? `file ${index + 1}`),
-			});
-		}
-	} catch (error) {
-		if (!(error instanceof MailServerError)) throw error;
-		if (error.fault === "refused") await markMailbox(env.DB, box);
-	}
-	return drafts;
-}
-
-/** The drafts of the page's waiting asks, by mailbox id: one request to each mail server. */
-async function draftsBy(env: Env, userId: string, waiting: Ask[]): Promise<Map<string, Drafts>> {
-	const mailboxIds = [...new Set(waiting.map((ask) => ask.mailboxId))];
-	const read = await Promise.all(
-		mailboxIds.map(async (id) => {
-			const box = await mailboxOf(env.DB, userId, id);
-			const drafts: Drafts = box ? await draftsOf(env, box, waiting.filter((ask) => ask.mailboxId === id)) : new Map();
-			return [id, drafts] as const;
-		}),
-	);
-	return new Map(read);
-}
 
 export const askRoutes = new Hono<PanelEnv>()
 	.get("/asks", query(ASKS_QUERY), async (c) => {
@@ -98,5 +54,7 @@ export const askRoutes = new Hono<PanelEnv>()
 		const ask = await decide(c.env.DB, c.get("user").id, c.req.param("id"), sent.yes, now);
 		if (!ask) return c.json(refuse("not_waiting", "This send no longer waits for an answer."), 409);
 		const answered: Answered = sent.yes ? await runAsk(c.env, ask, now) : { state: "declined", reason: null };
+		// The chat message that told this send, if any, now says how it ended.
+		await later(followAsk(c.env, ask.id, nowSeconds()));
 		return c.json(answered);
 	});

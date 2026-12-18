@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { cancel, confirm, intro, isCancel, log, note, outro, password, text } from "@clack/prompts";
 import { applyEdits, modify } from "jsonc-parser";
 import { isSiteAddress } from "../src/core/setup.ts";
+import { askBotToken } from "./telegram.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const WRANGLER_PATH = join(ROOT, "wrangler.jsonc");
@@ -122,13 +123,15 @@ async function main(): Promise<void> {
 	const smtpPassword = mailFrom && smtpHost ? answered(await password({ message: "SMTP_PASSWORD (optional if using Google/GitHub only)" })).trim() : "";
 	const operator = await ask("OPERATOR (shown on /privacy and /terms, optional)");
 	const signInAllow = await ask("SIGN_IN_ALLOW (emails, *@domain, or * for anyone)", contactEmail);
+	// Telegram posts only to https (src/telegram/bot.ts).
+	const telegramToken = publicUrl.startsWith("https://") && answered(await confirm({ message: "Connect a Telegram bot for alerts and approvals? (optional)", initialValue: false })) ? await askBotToken() : "";
 
 	const nextVars: SetupVars = { PUBLIC_URL: publicUrl, CONTACT_EMAIL: contactEmail, MAIL_FROM: mailFrom, SMTP_HOST: smtpHost, OPERATOR: operator };
 	const updated = applySetupVars(readFileSync(WRANGLER_PATH, "utf8"), nextVars);
 
 	if (dryRun) {
 		const keys = rotate ? "new TOKEN_KEY and AUTH_SECRET" : "the TOKEN_KEY and AUTH_SECRET the Worker lacks";
-		outro(`Dry run complete. Would update wrangler.jsonc vars, ensure D1 database '${D1_NAME}', upload secrets (${keys}, SIGN_IN_ALLOW${smtpPassword ? ", SMTP_PASSWORD" : ""}), and run \`bun run deploy\`.`);
+		outro(`Dry run complete. Would update wrangler.jsonc vars, ensure D1 database '${D1_NAME}', upload secrets (${keys}, SIGN_IN_ALLOW${smtpPassword ? ", SMTP_PASSWORD" : ""}${telegramToken ? ", TELEGRAM_BOT_TOKEN" : ""}), and run \`bun run deploy\`.`);
 		return;
 	}
 
@@ -158,6 +161,7 @@ async function main(): Promise<void> {
 		...making.map((name): [string, string] => [name, made[name]]),
 		["SIGN_IN_ALLOW", signInAllow],
 		...(smtpPassword ? ([["SMTP_PASSWORD", smtpPassword]] as [string, string][]) : []),
+		...(telegramToken ? ([["TELEGRAM_BOT_TOKEN", telegramToken]] as [string, string][]) : []),
 	];
 	for (const [name, value] of secrets) {
 		log.step(`Uploading secret ${name}...`);
@@ -166,7 +170,7 @@ async function main(): Promise<void> {
 
 	log.step("Building panel, applying D1 migrations, and deploying Worker...");
 	runCommand(["bun", "run", "deploy"]);
-	outro("Deployed.");
+	outro(telegramToken ? "Deployed. To connect your chat, open Settings in the panel and choose Connect under Telegram." : "Deployed.");
 }
 
 if (import.meta.main) {

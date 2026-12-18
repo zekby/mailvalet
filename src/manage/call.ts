@@ -4,10 +4,12 @@ import { isPaused } from "../auth/account.ts";
 import { type Detail, type Outcome, rememberCall, shielded } from "../mcp/activity.ts";
 import { blocked, type ShieldKind } from "../core/shield.ts";
 import type { Env } from "../core/env.ts";
+import { later } from "../core/later.ts";
 import { logFailure } from "../core/logs.ts";
 import { MailServerError } from "../mail/server.ts";
 import { answerOf, type Result } from "../mcp/call.ts";
 import { countCall } from "../guards/quota.ts";
+import { alertManager } from "../telegram/alerts.ts";
 import { Limit, where } from "../tools/kit.ts";
 import type { Manager } from "./keys.ts";
 import { Done, type ManageTool } from "./kit.ts";
@@ -62,5 +64,9 @@ export async function managed(env: Env, manager: Manager, now: number, tool: Man
 				return ended("failed", BROKE);
 			});
 	await rememberCall(env.DB, { userId: manager.userId, clientId: manager.id, mailboxId: ran.mailboxId, tool: tool.name, outcome: ran.outcome, note: ran.note, detail: ran.detail, at: now, ms: Date.now() - started });
+	// The person hears in Telegram of what a manager gave, and of a pause, which a manager cannot take back (src/telegram/alerts.ts).
+	if (ran.outcome === "done" && (tool.name === "pause_agents" || tool.kind(args) === "more")) {
+		await later(alertManager(env, manager.userId, manager.id, tool.name, now).catch((error: unknown) => logFailure("telegram_alert_failed", error)));
+	}
 	return ran.result;
 }

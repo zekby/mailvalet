@@ -17,6 +17,10 @@ SMTP_PASSWORD=
 # GOOGLE_MAIL_CLIENT_ID=
 # GOOGLE_MAIL_CLIENT_SECRET=
 
+# Optional: a Telegram bot for sends waiting and alerts (src/telegram/README.md), from BotFather. bun run telegram checks it.
+# Telegram posts only to https, so a run on http://localhost has none.
+# TELEGRAM_BOT_TOKEN=
+
 # Agent inboxes (src/gate/README.md), a var not a secret: domain=your sign-in address, comma separated. Empty: none.
 # GATE_DOMAINS=agents.example.com=you@example.com
 

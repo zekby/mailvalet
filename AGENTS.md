@@ -29,4 +29,5 @@ Start: `ARCHITECTURE.md`.
 - Docs, comments, commits: English.
 - No em dash anywhere. No AI attribution.
 - Public pages name no person and no other product of the operator; only /privacy and /terms name the operator (`OPERATOR`). Mail providers and MCP clients Mailvalet works with may be named. They load nothing from another site (CSP `img-src 'self' data:`) and count nothing in the browser.
+- A Telegram message names agents and mailboxes and tells counts; a draft only after Show draft with Approve on, and a yes only after that (`src/telegram/README.md`).
 - Usage counts: `count()` (`src/core/metrics.ts`) with names from its fixed lists only; bound only by the hosted deploy (`METRICS_DATASET`, `scripts/hosted.ts`). /privacy says so when bound.
