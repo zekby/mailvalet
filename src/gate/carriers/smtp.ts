@@ -1,6 +1,8 @@
 // Sending through the person's own SMTP server, with the login set for the domain (src/domains/sending.ts). The password goes only
 // to the host the person typed, over TLS from the start (465) or after STARTTLS (587), and nowhere else (src/imap/smtp.ts). A login
-// the server turns down stops the domain's sending (src/domains/operations.ts); it is never the landing mailbox's to reconnect.
+// the server turns down stops the domain's sending (src/domains/operations.ts); it is never the landing mailbox's to reconnect. A
+// recipient or mail the server refuses fails that one send only: Cloudflare Email Sending on Workers Free refuses every address
+// that is no verified destination of the account (550 5.7.1 at RCPT TO), and the login is still good.
 import { Buffer } from "node:buffer";
 import type { SendMailOptions } from "nodemailer";
 import { type Env, nowSeconds } from "../../core/env.ts";

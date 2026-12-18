@@ -95,6 +95,7 @@ test("what a mail server answers becomes a fault the tools know", () => {
 	// Turned away for a reason that is not the password: the mailbox is not marked for a new one.
 	expect(fault({ authenticationFailed: true, responseText: "Too many simultaneous connections." }).fault).toBe("unreachable");
 	expect(fault({ authenticationFailed: true, serverResponseCode: "UNAVAILABLE" }).fault).toBe("unreachable");
+	expect(fault({ code: "EAUTH", response: "454 4.7.0 Cannot authenticate now", responseCode: 454 }).fault).toBe("unreachable");
 	expect(fault({ code: "ETIMEDOUT" }).fault).toBe("unreachable");
 	expect(fault({ responseStatus: "NO", responseText: "No such mailbox", serverResponseCode: "NONEXISTENT" })).toMatchObject({ fault: "method", type: "NONEXISTENT" });
 	expect(fault({ code: "EENVELOPE", response: "550 No such user" }).fault).toBe("method");
