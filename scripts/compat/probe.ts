@@ -3,7 +3,7 @@
 import { parse, unparse } from "papaparse";
 import { Resend } from "resend";
 import { Webhook } from "standardwebhooks";
-import { checkMail, RAW_BYTES_MAX, resolverOf, type Verdict } from "./mailauth.ts";
+import { checkMail, RAW_BYTES_MAX, resolverOf, type Verdict } from "../../src/mail/dkim.ts";
 
 export type ProbeInput = { signed: string; tampered: string; now: string };
 export type Findings = {

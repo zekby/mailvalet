@@ -30,10 +30,19 @@ export type Env = {
 	INBOX_DOMAINS?: string;
 	/** `off`: no new domain and no new agent inbox. Unset: on. */
 	INBOX_PROVISIONING?: string;
-	/** `off`: no agent inbox sends. Unset: on, when MAIL_OUT is bound. */
+	/** `off`: no agent inbox sends, whatever its domain's carrier. Unset: on. */
 	INBOX_SENDING?: string;
-	/** Cloudflare `send_email` binding an agent inbox sends with (src/gate/carrier.ts). Unbound: agent inboxes read and draft only. */
+	/**
+	 * Cloudflare `send_email` binding (src/gate/carriers/cloudflare.ts): how shared domains' inboxes send, and own domains whose
+	 * sending is `cloudflare`. Unbound: those read and draft only.
+	 */
 	MAIL_OUT?: SendEmail;
+	/**
+	 * The mail exchangers of this copy's own MTA, comma separated, and the key its MTA Hook signs in with (src/gate/doors/mta.ts).
+	 * Both set: own domains may take the `mta` provider. Either unset: no such provider and no hook.
+	 */
+	INBOX_MX?: string;
+	GATE_HOOK_KEY?: string;
 	/** Sign-in with a provider: each works once both of its values are set. */
 	GOOGLE_CLIENT_ID?: string;
 	GOOGLE_CLIENT_SECRET?: string;

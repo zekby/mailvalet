@@ -18,6 +18,8 @@ import { recent, signedIn } from "../auth/session.ts";
 import { activityRoutes } from "./routes/activity.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { askRoutes } from "./routes/asks.ts";
+import { domainSendingRoutes } from "./routes/domain-sending.ts";
+import { domainSetupRoutes } from "./routes/domain-setup.ts";
 import { domainRoutes } from "./routes/domains.ts";
 import { inboxRoutes } from "./routes/inboxes.ts";
 import { mailboxRoutes } from "./routes/mailboxes.ts";
@@ -40,6 +42,8 @@ export const panelApi = new Hono<PanelEnv>()
 	.route("/", mailboxRoutes)
 	.route("/", inboxRoutes)
 	.route("/", domainRoutes)
+	.route("/", domainSetupRoutes)
+	.route("/", domainSendingRoutes)
 	.route("/", agentRoutes)
 	.route("/", askRoutes)
 	.route("/", activityRoutes)

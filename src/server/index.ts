@@ -82,6 +82,11 @@ export function createServerEnv(rawEnv: Record<string, string | undefined>, db: 
 		MICROSOFT_MAIL_CLIENT_SECRET: rawEnv.MICROSOFT_MAIL_CLIENT_SECRET,
 		MICROSOFT_MAIL_TENANT: rawEnv.MICROSOFT_MAIL_TENANT,
 		TELEGRAM_BOT_TOKEN: rawEnv.TELEGRAM_BOT_TOKEN,
+		INBOX_DOMAINS: rawEnv.INBOX_DOMAINS,
+		INBOX_PROVISIONING: rawEnv.INBOX_PROVISIONING,
+		INBOX_SENDING: rawEnv.INBOX_SENDING,
+		INBOX_MX: rawEnv.INBOX_MX,
+		GATE_HOOK_KEY: rawEnv.GATE_HOOK_KEY,
 		// SENTRY_DSN is the Cloudflare Worker's (`withSentry` in src/index.ts). Here a failure is one line in this process's log.
 		SIGN_IN_LIMIT: memoryRateLimit({ limit: 10, periodSeconds: 60 }),
 		REGISTER_LIMIT: memoryRateLimit({ limit: 30, periodSeconds: 60 }),

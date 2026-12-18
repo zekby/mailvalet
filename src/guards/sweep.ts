@@ -4,7 +4,8 @@
 // hours, webhooks that ended, the gate's record of recent deliveries, Telegram links never used, domain checks past ACTIVITY_DAYS,
 // and domains never proven whose claim ended that long ago.
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
-import { DAY_SECONDS, dayString } from "../core/env.ts";
+import { DAY_SECONDS, dayString, type Env } from "../core/env.ts";
+import { type ProviderHeld, releaseProvider } from "../domains/setup.ts";
 import { expiredGrant } from "../grants/store.ts";
 
 const HOUR_SECONDS = 3600;
@@ -32,11 +33,11 @@ const ranOut = (table: string): string => `DELETE FROM ${table} WHERE "userId" I
 
 export type Swept = { clients: number; unproven: number; grants: number; activity: number; drafts: number; usageDays: number; attempts: number; hooks: number };
 
-export async function sweep(db: D1Database, now: number): Promise<Swept> {
+export async function sweep(db: D1Database, now: number, env?: Pick<Env, "TOKEN_KEY">): Promise<Swept> {
 	const recordsBefore = now - ACTIVITY_DAYS * DAY_SECONDS;
 	// better-auth writes its dates as ISO 8601 text.
 	const dayAgo = new Date((now - DAY_SECONDS) * 1000).toISOString();
-	const [clients, unproven, , , , grants, activity, drafts, usageDays, attempts, hooks] = await db.batch([
+	const results = await db.batch<ProviderHeld>([
 		db.prepare(UNUSED_CLIENTS).bind(dayAgo),
 		// A provider sign-in with an address the provider has not verified makes the user but no session; nobody can use it.
 		db.prepare(`DELETE FROM "user" WHERE "emailVerified" = 0 AND "createdAt" < ?1`).bind(dayAgo),
@@ -59,8 +60,12 @@ export async function sweep(db: D1Database, now: number): Promise<Swept> {
 		db.prepare("DELETE FROM gate_delivery WHERE at < ?1").bind(now - DELIVERY_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM telegram_link WHERE expires_at <= ?1").bind(now),
 		db.prepare("DELETE FROM domain_operation WHERE at < ?1").bind(recordsBefore),
-		db.prepare("DELETE FROM inbox_domain WHERE ownership = 'pending' AND id IN (SELECT domain_id FROM domain_claim WHERE expires_at < ?1)").bind(recordsBefore),
+		db.prepare("DELETE FROM inbox_domain WHERE ownership = 'pending' AND id IN (SELECT domain_id FROM domain_claim WHERE expires_at < ?1) RETURNING id, config_enc AS sealed").bind(recordsBefore),
 	]);
+	if (env) {
+		for (const domain of results.at(-1)?.results ?? []) if (domain.sealed) await releaseProvider(env, domain);
+	}
+	const [clients, unproven, , , , grants, activity, drafts, usageDays, attempts, hooks] = results;
 	const changed = (result: D1Result | undefined): number => result?.meta.changes ?? 0;
 	return { clients: changed(clients), unproven: changed(unproven), grants: changed(grants), activity: changed(activity), drafts: changed(drafts), usageDays: changed(usageDays), attempts: changed(attempts), hooks: changed(hooks) };
 }

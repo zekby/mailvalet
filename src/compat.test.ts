@@ -1,8 +1,8 @@
-// DKIM and DMARC through mailauth's narrow imports with the DNS over HTTPS resolver of scripts/compat/mailauth.ts, and its bounds.
+// DKIM and DMARC through mailauth's narrow imports with the DNS over HTTPS resolver of src/mail/dkim.ts, and its bounds.
 // scripts/compat/check.ts runs the same probe bundled as a Worker in workerd.
 import { afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { type Fixture, fixture, NOW, SIGNER, standIn } from "../scripts/compat/fixture.ts";
-import { checkMail, LOOKUPS_MAX, RAW_BYTES_MAX, resolverOf } from "../scripts/compat/mailauth.ts";
+import { checkMail, LOOKUPS_MAX, RAW_BYTES_MAX, resolverOf } from "./mail/dkim.ts";
 import { probe } from "../scripts/compat/probe.ts";
 
 let mail: Fixture;
@@ -31,6 +31,7 @@ test("a signed mail passes DKIM aligned with its From domain, and DMARC, with ea
 	const verdict = await checkMail(mail.signed, NOW);
 	expect(verdict?.dkim).toEqual([{ domain: SIGNER, result: "pass", aligned: true }]);
 	expect(verdict?.dmarc).toBe("pass");
+	expect(verdict?.domain).toBe(SIGNER);
 	expect(asked).toContain(`probe._domainkey.${SIGNER}`);
 	expect(asked).toContain(`_dmarc.${SIGNER}`);
 	expect(verdict?.lookups).toBeLessThanOrEqual(LOOKUPS_MAX);

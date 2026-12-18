@@ -33,18 +33,18 @@ beforeEach(async () => {
 
 /** Adds the domain for `userId`, and puts its proof and Cloudflare's MX in DNS beside what is there. */
 async function proven(userId: string, name = OWN, at = NOW): Promise<{ id: string; proof: string }> {
-	const added = await addDomain(r.env, userId, name, "cloudflare", at);
+	const added = await addDomain(r.env, userId, name, at);
 	if (!("id" in added)) throw new Error(added.said);
-	const proof = (await domainView(r.db, userId, added.id))?.records.find((one) => one.type === "TXT")?.value ?? "";
+	const proof = (await domainView(r.env, userId, added.id))?.records.find((one) => one.type === "TXT")?.value ?? "";
 	dns.set(`TXT _mailvalet.${name}`, [...(dns.get(`TXT _mailvalet.${name}`) ?? []), `"${proof}"`]);
 	dns.set(`MX ${name}`, ["10 route1.mx.cloudflare.net.", "20 route2.mx.cloudflare.net."]);
 	return { id: added.id, proof };
 }
 
 test("a domain is proven by its TXT record, and Cloudflare's MX makes it ready to receive and send", async () => {
-	const added = await addDomain(r.env, USER, "Agents.Example.com.", "cloudflare", NOW);
+	const added = await addDomain(r.env, USER, "Agents.Example.com.", NOW);
 	if (!("id" in added)) throw new Error(added.said);
-	const view = await domainView(r.db, USER, added.id);
+	const view = await domainView(r.env, USER, added.id);
 	expect(view?.records.map((one) => [one.type, one.name, one.purpose])).toEqual([
 		["TXT", `_mailvalet.${OWN}`, "ownership"],
 		["MX", OWN, "receiving"],
@@ -75,34 +75,34 @@ test("a second person takes a proven domain only once the first person's record 
 	expect((await checkDomain(r.env, "u2", second.id, NOW))?.outcome).toBe("held_by_another");
 	dns.set(`TXT _mailvalet.${OWN}`, [`"${second.proof}"`]);
 	expect((await checkDomain(r.env, "u2", second.id, NOW))?.outcome).toBe("verified");
-	expect((await domainView(r.db, USER, first.id))?.ownership).toBe("lapsed");
+	expect((await domainView(r.env, USER, first.id))?.ownership).toBe("lapsed");
 	expect(await inboxesOf(r.env, USER, NOW)).toEqual([]);
 	expect(await makeInbox(r.env, { id: "u2" }, `bot@${OWN}`, u2Box.id, { verified: true }, NOW)).toHaveProperty("id");
 	// A domain last verified weeks ago still gets three days from the first missing check, and recovers if the proof returns in time.
 	dns.delete(`TXT _mailvalet.${OWN}`);
 	expect((await checkDomain(r.env, "u2", second.id, NOW + 10 * DAY))?.outcome).toBe("record_missing");
-	expect((await domainView(r.db, "u2", second.id))?.ownership).toBe("verified");
+	expect((await domainView(r.env, "u2", second.id))?.ownership).toBe("verified");
 	dns.set(`TXT _mailvalet.${OWN}`, [`"${second.proof}"`]);
 	expect((await checkDomain(r.env, "u2", second.id, NOW + 12 * DAY))?.outcome).toBe("still_verified");
 	dns.delete(`TXT _mailvalet.${OWN}`);
 	expect((await checkDomain(r.env, "u2", second.id, NOW + 14 * DAY))?.outcome).toBe("record_missing");
-	expect((await domainView(r.db, "u2", second.id))?.ownership).toBe("verified");
+	expect((await domainView(r.env, "u2", second.id))?.ownership).toBe("verified");
 	expect((await checkDomain(r.env, "u2", second.id, NOW + 17 * DAY))?.outcome).toBe("lapsed");
 	// A pending claim that ended gets a new token.
-	const third = await addDomain(r.env, USER, "late.example.com", "cloudflare", NOW);
+	const third = await addDomain(r.env, USER, "late.example.com", NOW);
 	if (!("id" in third)) throw new Error(third.said);
-	const before = (await domainView(r.db, USER, third.id))?.records[0]?.value;
+	const before = (await domainView(r.env, USER, third.id))?.records[0]?.value;
 	expect((await checkDomain(r.env, USER, third.id, NOW + 4 * DAY))?.outcome).toBe("claim_renewed");
-	expect((await domainView(r.db, USER, third.id))?.records[0]?.value).not.toBe(before);
+	expect((await domainView(r.env, USER, third.id))?.records[0]?.value).not.toBe(before);
 });
 
 test("names under a shared domain, bad names, a domain twice, past the limit and a stopped copy are refused", async () => {
-	expect(await addDomain(r.env, USER, `x.${SHARED}`, "cloudflare", NOW)).toMatchObject({ error: "shared" });
-	expect(await addDomain(r.env, USER, "co.uk", "cloudflare", NOW)).toMatchObject({ error: "bad_name" });
-	expect(await addDomain(r.env, USER, "not a domain", "cloudflare", NOW)).toMatchObject({ error: "bad_name" });
-	expect(await addDomain({ ...r.env, INBOX_PROVISIONING: "off" }, USER, OWN, "cloudflare", NOW)).toMatchObject({ error: "provisioning_off" });
-	expect(await addDomain(r.env, USER, OWN, "cloudflare", NOW)).toHaveProperty("id");
-	expect(await addDomain(r.env, USER, OWN, "cloudflare", NOW)).toMatchObject({ error: "yours" });
-	for (let one = 1; one < 10; one += 1) expect(await addDomain(r.env, USER, `d${one}.example.com`, "cloudflare", NOW)).toHaveProperty("id");
-	expect(await addDomain(r.env, USER, "d10.example.com", "cloudflare", NOW)).toMatchObject({ error: "too_many" });
+	expect(await addDomain(r.env, USER, `x.${SHARED}`, NOW)).toMatchObject({ error: "shared" });
+	expect(await addDomain(r.env, USER, "co.uk", NOW)).toMatchObject({ error: "bad_name" });
+	expect(await addDomain(r.env, USER, "not a domain", NOW)).toMatchObject({ error: "bad_name" });
+	expect(await addDomain({ ...r.env, INBOX_PROVISIONING: "off" }, USER, OWN, NOW)).toMatchObject({ error: "provisioning_off" });
+	expect(await addDomain(r.env, USER, OWN, NOW)).toHaveProperty("id");
+	expect(await addDomain(r.env, USER, OWN, NOW)).toMatchObject({ error: "yours" });
+	for (let one = 1; one < 10; one += 1) expect(await addDomain(r.env, USER, `d${one}.example.com`, NOW)).toHaveProperty("id");
+	expect(await addDomain(r.env, USER, "d10.example.com", NOW)).toMatchObject({ error: "too_many" });
 });

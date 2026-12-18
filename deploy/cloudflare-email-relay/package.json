@@ -1,0 +1,16 @@
+{
+  "name": "mailvalet-email-relay",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "cloudflare": {
+    "bindings": {
+      "MAILVALET_INBOUND": {
+        "description": "The door address the Mailvalet panel shows for your domain after you choose the relay: `https://.../api/inbound/relay/...`."
+      },
+      "RELAY_SECRET": {
+        "description": "The relay secret the Mailvalet panel showed for your domain. It is shown once; make a new one there if it is lost."
+      }
+    }
+  }
+}

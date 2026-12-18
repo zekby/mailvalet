@@ -8,35 +8,80 @@ The domains agent inboxes (`src/gate/README.md`) live on. Two kinds:
   anyone's own.
 
 ```
-panel --POST /domains--> pending, a TXT token (3 days)
+panel --POST /domains--> pending, a TXT token (3 days), apexConflict when its MX already names other hosts
+      --PUT /domains/:id/provider--> how its mail comes in (Providers)
+      --PUT /domains/:id/sending--> how its inboxes send (Carriers)
       --POST /domains/:id/verify--> DoH: TXT _mailvalet.<domain> = mailvalet-verify=<token> --> verified
-                                        MX at route1/2/3.mx.cloudflare.net --> receiving ready, sending ready
+                                        every MX one of the provider's hosts --> receiving ready
+                                        on Resend: verify asked, records and sending read again (refresh.ts)
+cron, daily --> recheck the proven domains checked longest ago (sweep.ts)
 ```
+
+## Providers
+
+How an own domain's mail reaches the gate (`provider`, set with `PUT /domains/:id/provider`). Each costs the operator nothing.
+
+| Provider | MX | Door |
+|---|---|---|
+| `cloudflare` (new domains) | Cloudflare Email Routing on the copy's own account | the Worker's `email` handler |
+| `relay` | Email Routing on the person's own Cloudflare account | the relay Worker (`deploy/cloudflare-email-relay/`) posts to `/api/inbound/relay/:id`, signed with the domain's secret |
+| `resend` | the person's own Resend account | Resend's signed webhook to `/api/inbound/resend/:id` |
+| `mta` | the copy's own MTA (`INBOX_MX`) | its MTA Hooks to `/api/inbound/mta`, with `GATE_HOOK_KEY`; offered only when both are set |
+
+A relay's secret is made each time `relay` is set and answered once; setting it again turns the old one away. `resend` takes the
+person's Resend key, makes or finds the domain there with receiving on (and sending on when `resend` is also its carrier), and a
+webhook to this copy; the webhook goes when the provider changes or the domain is removed. A new provider sets receiving back to
+`unchecked` until the next check.
+
+Resend checks a domain's records only when asked. Each check of a proven domain on Resend (provider or carrier) asks it to verify
+the domain when it has not and is not at it already, and keeps the records Resend asks for now; one Resend domain is asked once.
+Resend failing or refusing leaves the check as DNS found it.
+
+## Carriers
+
+How an own domain's inboxes send (`carrier`, set with `PUT /domains/:id/sending`; `DELETE` goes back to `cloudflare`):
+
+- `cloudflare`: the copy's `MAIL_OUT`, for a `cloudflare` domain only. Ready with receiving.
+- `smtp`: the person's own SMTP login, tried once at the exact host typed (465 TLS or 587 STARTTLS) before it is kept.
+- `resend`: the person's Resend key (the provider's when none is given), with sending on there, and receiving only when Resend is
+  also the provider. Ready once Resend sends for it: the domain verified, or each of its sending records (SPF, DKIM) while its
+  receiving record still waits. A check turns it ready, never off: a send Resend turns down does that.
+
+`POST /domains/:id/sending/test` sends one mail to the signed-in person's own address and sets an own carrier ready. A login or key
+the carrier turns down at a send stops the domain's sending (`operations.ts`). Shared domains always send through `MAIL_OUT`.
 
 ## Parts
 
 | File | What it does |
 |---|---|
 | `names.ts` | A domain name (ICANN suffix, no IP), shared domains, the limits, reserved local parts, the operator's switches. |
-| `store.ts` | Adding, reading and removing an own domain; its claim token and the records to put in DNS. |
+| `store.ts` | Adding, reading and removing an own domain; its claim token and view. |
+| `providers.ts` | The MX hosts each provider needs and the records to put in DNS. Pure. |
+| `config.ts` | Provider and carrier settings, sealed to the row's id with TOKEN_KEY (`config_enc`, `carrier_enc`). |
 | `check.ts` | The DNS check: proof, take-over, lapse, claim renewal, MX; each outcome kept as a code (`domain_operation`). |
-| `hold.ts` | `mayHold`: whether an inbox holds now, from its binding (`inbox_binding`) and its domain. Pure. |
+| `sweep.ts` | The daily recheck (at most 200 a run) and the lapse notice by mail: the domain's name and a panel link only. |
+| `setup.ts`, `sending.ts` | Setting the provider and the carrier. |
+| `resend.ts` | The person's Resend account: domain, capabilities, records, verification, webhook, connect link. Every answer read through a schema. |
+| `refresh.ts` | A check's look at Resend: verification asked, records kept, a Resend carrier turned ready. |
+| `connect.ts` | Setup links (`POST /domains/:id/connect`): Domain Connect (`_domainconnect` TXT) and Resend's own link. |
+| `conflict.ts` | `apexConflict`: other MX hosts already on the name, and `agents.<name>` to use instead at the apex. |
+| `hold.ts` | `mayHold`: whether an inbox holds and sends now, from its binding (`inbox_binding`) and its domain. Pure. |
 
 ## What holds
 
 - Three states, each its own: ownership (`pending`, `verified`, `lapsed`), receiving (`unchecked`, `ready`, `failing`), sending
-  (`off`, `ready`, `suspended`). Only `verified` holds inboxes; sending is ready only with receiving, and never when suspended.
+  (`off`, `ready`, `suspended`). Only `verified` holds inboxes; sending is never ready when suspended.
 - One verified owner per name (a unique index). A second person's proof takes the name only when the first person's token is gone
   from DNS; the first person's row lapses in the same batch.
-- A verified domain whose proof is missing for 3 days lapses at the next check. A pending claim past 3 days gets a new token at
-  the next check; a pending domain unchecked 30 days past its claim is removed by the daily sweep.
+- A verified domain whose proof is missing for 3 days lapses at the next check, the daily one included. A pending claim past 3
+  days gets a new token at the next check; a pending domain unchecked 30 days past its claim is removed by the daily sweep.
 - Removing a domain removes its inboxes, and their grants through the database's cascades.
-- What is kept: the name, the states, the token, the outcome code of each check (30 days). Never what DNS answered.
-- Only the browser adds, checks or removes a domain (`src/panel/routes/domains.ts`), 30 checks an hour a person. No manager's tool.
-- `INBOX_PROVISIONING=off` stops new domains and inboxes; what exists stays.
+- What is kept: the name, the states, the token, the sealed settings, the outcome code of each check (30 days). Never what DNS or
+  a provider answered.
+- Only the browser adds, sets up, checks or removes a domain (`src/panel/routes/domain*.ts`). No manager's tool.
+- `INBOX_PROVISIONING=off` stops new domains and inboxes; what exists stays. `INBOX_SENDING=off` stops every inbox's sending.
 
 ## Limits
 
 - 10 own domains a person, 50 inboxes a person, 5 of them on shared domains.
-- Receiving needs the domain on the copy's Cloudflare account with Email Routing to the Worker. A copy that receives some other
-  way (a relay, another provider) is a later provider kind (`DOMAIN_PROVIDERS`).
+- 30 checks and setup links an hour a person, 20 provider and 20 carrier changes, 5 test mails.

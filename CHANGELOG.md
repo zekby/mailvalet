@@ -18,6 +18,12 @@ All notable changes to Mailvalet are documented here. Upgrade a self-hosted copy
 - Grant rule `send.senderOnly`: answers only to the verified sender of the answered mail.
 - CI bundles mailauth, resend, standardwebhooks and papaparse as a Worker and runs them in workerd (`scripts/compat/check.ts`).
 - Migration `0004_domains.sql`: `inbox_domain`, `domain_claim`, `inbox_binding`, `inbox_reservation`, `domain_operation`.
+- Own domains choose how their mail comes in, at no cost to the operator: `cloudflare`, `relay` (the person's own Cloudflare account through the relay Worker in `deploy/cloudflare-email-relay/`, posts signed with a per-domain secret), `resend` (the person's own Resend account, signed webhooks, the mail fetched again from Resend), or `mta` (this copy's own MTA through Stalwart-compatible MTA Hooks, off until `INBOX_MX` and the secret `GATE_HOOK_KEY` are set). Each door delivers only to its own domains; the HTTP doors check DKIM and DMARC in the gate.
+- Own domains choose how their inboxes send: `MAIL_OUT`, the person's own SMTP login (465 or 587, only to the host typed), or their Resend key. A login or key turned down stops the domain's sending. Panel API: `PUT /domains/:id/provider`, `PUT` and `DELETE /domains/:id/sending`, `POST /domains/:id/sending/test`, `POST /domains/:id/connect` (Domain Connect and Resend's link). `apexConflict` tells when a domain's mail already goes elsewhere, with `agents.<domain>` to use instead.
+- The daily cron checks proven domains again (200 a run), so a proof gone for 3 days lapses its domain without a visit to the panel; the person is told by mail.
+- A domain on Resend is set up there with only what it is used for (receiving as provider, sending as carrier). Each check asks Resend to verify it until it has, keeps the records Resend asks for, and turns a Resend carrier ready once its SPF and DKIM records are verified, even while receiving waits.
+- The Docker and VPS server reads `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`, `INBOX_MX` and `GATE_HOOK_KEY`.
+- Migration `0005_domain_carriers.sql`: `inbox_domain.carrier`, `carrier_enc`.
 
 ## 0.1.0
 

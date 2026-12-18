@@ -1,28 +1,27 @@
-// The gate: one mail Cloudflare Email Routing hands this Worker (src/index.ts `email`). It is let into an agent inbox, stamped and
-// written into the inbox's folder of its landing mailbox, turned away at SMTP, or handed back for a later try. Nothing of it is
-// kept: a turned-away mail is counted, a delivered one is recorded by the new mail's id. A delivery is claimed in D1 before it is
-// written, so the same mail handed over again, or twice at once, is written once; the claims are what the inbox took this hour.
-import { maySignIn } from "../auth/allow.ts";
-import { streamWithin } from "../core/bounded.ts";
+// The gate: one mail handed over at one of its doors (inbound.ts): this copy's Cloudflare Email Routing (src/index.ts `email`), or
+// an own domain's relay, Resend account or this copy's MTA (doors/). It is let into an agent inbox, stamped and written into the
+// inbox's folder of its landing mailbox, turned away, or handed back for a later try. Nothing of it is kept: a turned-away mail is
+// counted, a delivered one is recorded by the new mail's id. A delivery is claimed in D1 before it is written, so the same mail
+// handed over again, or twice at once, is written once; the claims are what the inbox took this hour.
 import { macOf } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { notSetUp } from "../core/setup.ts";
-import { type Binding, bindingApart, HOLD_COLUMNS, HOLD_JOIN, mayHold } from "../domains/hold.ts";
 import { domainOf } from "../domains/names.ts";
 import { mayTry, mayTryAll } from "../guards/attempts.ts";
-import { addressesIn, blockEnd, bytesOfLatin1, headersOf, latin1, withoutHeader } from "../mail/headers.ts";
+import type { Verdict } from "../mail/dkim.ts";
+import { blockEnd } from "../mail/headers.ts";
 import { type MailServer, MailServerError } from "../mail/server.ts";
-import { senderVerified } from "../mail/verified.ts";
 import { needsReconnect } from "../mailboxes/reconnect.ts";
 import { type Mailbox, mailboxColumns, withServer } from "../mailboxes/store.ts";
 import { acceptOf, admits, GATE_AN_HOUR } from "./accept.ts";
-import { baseOf, folderNameOf } from "./address.ts";
+import { folderNameOf } from "./address.ts";
 import { claimOf, release, settle, turnedAwayKey } from "./claim.ts";
+import { bytesOf, type Inbound, inboxAt, type Row, stamped } from "./inbound.ts";
 import { GATE_BYTES_MAX, HEADER_BYTES_MAX } from "./limits.ts";
-import { bodyDigest, gateKey, STAMP, signedLines, stampLine } from "./stamp.ts";
+import { gateKey } from "./stamp.ts";
 
-/** The receiving server whose Authentication-Results the gate trusts: Cloudflare writes it on top before the Worker runs. */
-const CLOUDFLARE = ["mx.cloudflare.net"];
+export type { Door, Inbound, SenderCheck } from "./inbound.ts";
+
 /**
  * Mails handed over an hour, let in or not, counted before a mail is read so a flood waits: to one inbox, to all of one person's
  * inboxes, and to one domain's. What an inbox takes is counted apart, only for mail it lets in (`perHour`).
@@ -34,7 +33,7 @@ const FLOODS = [
 ];
 const COUNT_ONLY = Number.MAX_SAFE_INTEGER;
 
-const NO_SUCH = "No such address.";
+export const NO_SUCH = "No such address.";
 const PAUSED = "This address takes no mail now.";
 const TOO_LARGE = `This address takes mail of up to ${GATE_BYTES_MAX} bytes.`;
 const HEADERS_TOO_LARGE = `This address takes mail with headers of up to ${HEADER_BYTES_MAX} bytes.`;
@@ -43,48 +42,12 @@ const NOT_TAKEN = "This address does not take mail from this sender.";
 const NOT_READY = "This address is being set up. Try again later.";
 const IN_FLIGHT = "This mail is being delivered. Try again later.";
 const LANDING_DOWN = "This address cannot take mail now. Try again later.";
+const UNCHECKED = "The sender's domain could not be checked now. Try again later.";
 
-export type Inbound = { to: string; raw: ReadableStream<Uint8Array> | Uint8Array; size: number };
 /** `reject`: turned away for good. `retry`: not now, the sender tries again later. `mail`: the id of the written mail. */
 export type Received = { reject: string } | { retry: string } | { mail: string };
 /** Runs work on a mailbox's server: withServer, or a stand-in in tests. */
 export type Opener = <T>(env: Env, box: Mailbox, work: (server: MailServer) => Promise<T>) => Promise<T>;
-
-type Row = Mailbox & { accept: string; owner: string };
-type Found = Row & Binding;
-
-async function bytesOf(inbound: Inbound, max: number): Promise<Uint8Array | null> {
-	if (inbound.raw instanceof Uint8Array) return inbound.raw.byteLength > max ? null : inbound.raw;
-	return streamWithin(inbound.raw, max, inbound.size);
-}
-
-function joined(...parts: Uint8Array[]): Uint8Array {
-	const out = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
-	let at = 0;
-	for (const part of parts) {
-		out.set(part, at);
-		at += part.byteLength;
-	}
-	return out;
-}
-
-type Stamped = { bytes: Uint8Array; from: string[]; verified: boolean; identity: string };
-
-/**
- * The mail as the gate writes it: any stamp that came with it taken out, the gate's own on top. `identity` is what makes it this
- * mail each time it is handed over: the sender's own headers (SIGNED, Message-ID or none) and the body's digest.
- */
-async function stamped(key: CryptoKey, inboxId: string, bytes: Uint8Array, end: { head: number; body: number }, now: number): Promise<Stamped> {
-	const block = withoutHeader(latin1(bytes.subarray(0, end.head)), STAMP);
-	const headers = headersOf(block);
-	const named = (name: string) => headers.filter((header) => header.name.trim().toLowerCase() === name);
-	const from = named("from").flatMap((header) => addressesIn(header.value));
-	const verified = senderVerified(headers, from, CLOUDFLARE);
-	const body = bodyDigest(bytes.subarray(end.body));
-	const line = await stampLine(key, { inbox: inboxId, at: now, dmarc: verified, body }, headers);
-	const identity = [body, ...signedLines(headers)].join("\n");
-	return { bytes: joined(bytesOfLatin1(`${line}\r\n${block}`), bytes.subarray(end.head)), from, verified, identity };
-}
 
 /** The inbox's folder on its landing server, made again when it is gone; null if the inbox moved concurrently. */
 async function folderOf(env: Env, server: MailServer, inbox: Row): Promise<string | null> {
@@ -101,17 +64,9 @@ async function folderOf(env: Env, server: MailServer, inbox: Row): Promise<strin
 export async function receive(env: Env, inbound: Inbound, now: number, opener: Opener = withServer): Promise<Received> {
 	if (notSetUp(env).length > 0) throw new Error("This copy of Mailvalet is not set up.");
 	const started = Date.now();
-	const address = baseOf(inbound.to);
-	if (!address) return { reject: NO_SUCH };
-	const found = await env.DB.prepare(
-		`SELECT ${mailboxColumns("m")}, m.accept, u.email AS owner, ${HOLD_COLUMNS} FROM mailbox_seen m JOIN "user" u ON u.id = m.user_id ${HOLD_JOIN("m")} WHERE m.via_id IS NOT NULL AND m.address = ?1`,
-	)
-		.bind(address)
-		.first<Found>();
+	const found = await inboxAt(env, inbound.to, inbound.door);
 	if (!found) return { reject: NO_SUCH };
-	const [inbox, binding] = bindingApart(found);
-	const hold = mayHold(env, inbox, binding);
-	if (!inbox.viaId || !maySignIn(env, inbox.owner) || !hold) return { reject: NO_SUCH };
+	const { inbox, hold } = found;
 	const counted = async <R extends Received>(answer: R): Promise<R> => {
 		await mayTry(env.DB, turnedAwayKey(inbox.id), COUNT_ONLY, now);
 		return answer;
@@ -128,8 +83,15 @@ export async function receive(env: Env, inbound: Inbound, now: number, opener: O
 	// The header block is split into headers before the sender is checked, so it is held to its own limit first.
 	const end = blockEnd(bytes);
 	if (end.head > HEADER_BYTES_MAX) return counted({ reject: HEADERS_TOO_LARGE });
+	// DKIM is checked on the bytes as they came, before the gate takes a stamp out or puts its own on. Loaded only for a door that needs it.
+	let verdict: Verdict | null = null;
+	if ("dkim" in inbound.sender) {
+		const dkim = await import("../mail/dkim.ts");
+		verdict = await dkim.checkMail(bytes, new Date(now * 1000));
+		if (verdict && dkim.temporary(verdict)) return { retry: UNCHECKED };
+	}
 	const key = await gateKey(env.TOKEN_KEY);
-	const mail = await stamped(key, inbox.id, bytes, end, now);
+	const mail = await stamped(key, inbox.id, bytes, end, now, inbound.sender, verdict);
 	if (!admits(accept, mail.from, mail.verified)) return counted({ reject: NOT_TAKEN });
 	const landing = await env.DB.prepare(`SELECT ${mailboxColumns("m")} FROM mailbox_seen m WHERE m.id = ?1 AND m.via_id IS NULL`).bind(inbox.viaId).first<Mailbox>();
 	if (!landing) throw new Error("An agent inbox without its landing mailbox.");

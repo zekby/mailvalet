@@ -1,12 +1,15 @@
 // DKIM and DMARC for one received mail with mailauth's narrow imports, every lookup over DNS over HTTPS (src/core/dns.ts):
-// a Worker has no resolver. Bounded in bytes, signatures and lookups, so a crafted mail costs a fixed amount at most.
+// a Worker has no resolver. Bounded in bytes, signatures and lookups, so a crafted mail costs a fixed amount at most. The gate
+// checks mail this way when it came through a door that writes no Authentication-Results it can trust (src/gate/inbound.ts).
+// scripts/compat/check.ts runs the same code bundled as a Worker in workerd.
 import { Buffer } from "node:buffer";
 import { dkimVerify } from "mailauth/lib/dkim/verify";
 import { dmarc } from "mailauth/lib/dmarc";
-import { FOUND, hostOf, lookup, NO_SUCH_NAME, type RecordType, txtOf } from "../../src/core/dns.ts";
+import { FOUND, hostOf, lookup, NO_SUCH_NAME, type RecordType, txtOf } from "../core/dns.ts";
+import { GATE_BYTES_MAX } from "../gate/limits.ts";
 
-/** Past this a mail is not checked at all. */
-export const RAW_BYTES_MAX = 1_048_576;
+/** Past this a mail is not checked at all: the most the gate takes. */
+export const RAW_BYTES_MAX = GATE_BYTES_MAX;
 /** DNS questions one mail may ask: a key per signature, then DMARC's record, tree walk and domain test. */
 export const LOOKUPS_MAX = 20;
 /** DKIM signatures checked in one mail; the rest are not looked at. */
@@ -42,8 +45,11 @@ export function resolverOf(max: number): Resolver {
 }
 
 export type Signed = { domain: string; result: string; aligned: boolean };
-/** `dkim`: each signature checked. `dmarc`: the verdict for the From domain, "none" when it has no policy. */
-export type Verdict = { dkim: Signed[]; dmarc: string; lookups: number };
+/**
+ * `dkim`: each signature checked. `dmarc`: the verdict, "none" when the From domain has no policy. `domain`: the From domain the
+ * verdict is for (RFC 9989 header.from), null when the mail names none.
+ */
+export type Verdict = { dkim: Signed[]; dmarc: string; domain: string | null; lookups: number };
 
 /** The verdict for one raw mail at `now`; null when the mail is too large to check. */
 export async function checkMail(raw: string | Uint8Array, now: Date): Promise<Verdict | null> {
@@ -63,6 +69,10 @@ export async function checkMail(raw: string | Uint8Array, now: Date): Promise<Ve
 	return {
 		dkim: dkim.results.map((one) => ({ domain: one.signingDomain ?? "", result: one.status.result, aligned: Boolean(one.status.aligned) })),
 		dmarc: verdict ? verdict.status.result : "none",
+		domain: verdict ? (verdict.status.header?.from?.toLowerCase().replace(/\.$/, "") ?? null) : null,
 		lookups: resolver.used(),
 	};
 }
+
+/** Whether a verdict may change on a later try: DNS did not answer for DMARC, or for a key while nothing passed. */
+export const temporary = (verdict: Verdict): boolean => verdict.dmarc === "temperror" || (verdict.dmarc !== "pass" && verdict.dkim.some((one) => one.result === "temperror"));

@@ -1,0 +1,2 @@
+# The relay secret the Mailvalet panel showed for your domain. Set it with `bunx wrangler secret put RELAY_SECRET`.
+RELAY_SECRET=

@@ -94,14 +94,12 @@ export function Privacy(props: { env: Env }) {
 							address, a cookie, a link or your IP address.
 						</li>
 					) : null}
-					{props.env.INBOX_DOMAINS ? (
-						<li>
-							<strong>Cloudflare Email Routing</strong> receives the mail of agent inboxes. Mailvalet writes each mail into the mailbox you chose and keeps no
-							copy, only the new mail's id.
-						</li>
-					) : null}
 					<li>
-						<strong>Cloudflare DNS</strong> is asked where your mail server is, by your mail domain, when you connect a mailbox.
+						<strong>Cloudflare Email Routing</strong>, or the Resend account or mail server you set for your domain, carries agent inbox mail. We keep only
+						each mail's id.
+					</li>
+					<li>
+						<strong>Cloudflare DNS</strong> is asked where your mail server is, and for a sender's DKIM and DMARC keys when an agent inbox gets mail.
 					</li>
 					<li>
 						<strong>The Thunderbird mail server list</strong> (autoconfig.thunderbird.net) is asked the same when your mailbox has no JMAP server. It gets your mail
