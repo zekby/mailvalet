@@ -104,8 +104,8 @@ async function relayOf(env: Env, cf: Cloudflare, userId: string, row: Owned, rep
 	return { script, wrote: await writeRecords(cf, zone.id, plan.writes), literalRules: rules, tokens: tokensPage(zone.account.id) };
 }
 
-/** The MX of a domain on Email Routing: Cloudflare adds and locks them itself. */
-const routedMx = (row: Owned, one: DnsRecord): boolean => one.type === "MX" && (row.provider === "relay" || row.provider === "cloudflare");
+/** The receiving MX of a domain on Email Routing: Cloudflare adds and locks them itself. */
+const routedMx = (row: Owned, one: DnsRecord): boolean => one.type === "MX" && one.purpose === "receiving" && (row.provider === "relay" || row.provider === "cloudflare");
 
 /** The records the domain needs now, read against the zone first; then written. */
 async function recordsIn(env: Env, cf: Cloudflare, userId: string, row: Owned, now: number): Promise<Done | Refused> {

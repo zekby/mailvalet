@@ -12,6 +12,7 @@ import { MARK, planAt, writeRecords, type ZoneRecord } from "./cloudflare-dns.ts
 import { CLOUDFLARE_BODY, type CloudflareSet, setUpCloudflare } from "./cloudflare-setup.ts";
 import { PERMISSIONS, tokenTemplate } from "./cloudflare-token.ts";
 import type { DnsRecord } from "./config.ts";
+import { setSending } from "./sending.ts";
 import { setProvider } from "./setup.ts";
 import { addDomain } from "./store.ts";
 
@@ -95,6 +96,17 @@ test("a plan checks conflicting records even when desired records match or updat
 test("records renews an expired pending claim before writing its proof", async () => {
 	const done = await setUpCloudflare(env, USER, id, CLOUDFLARE_BODY.parse({ token: CF_TOKEN, setup: "records" }), NOW + 4 * DAY_SECONDS);
 	expect(done).toMatchObject({ outcome: "verified", view: { ownership: "verified" } });
+});
+
+test("records keeps Resend sending MX while skipping Email Routing receiving MX", async () => {
+	const added = await addDomain(env, USER, "example.com", NOW);
+	if (!("id" in added)) throw new Error(added.said);
+	expect(await setProvider(env, USER, added.id, { provider: "relay" }, NOW)).toHaveProperty("secret");
+	expect(await setSending(env, USER, added.id, { kind: "resend", key: RESEND_TEST_KEY }, NOW)).toMatchObject({ ready: true });
+	const done = await setUpCloudflare(env, USER, added.id, CLOUDFLARE_BODY.parse({ token: CF_TOKEN, setup: "records" }), NOW);
+	expect(done).toMatchObject({ outcome: "verified" });
+	expect(cf.records.find((one) => one.type === "MX" && one.name === "send.example.com")).toMatchObject({ content: "feedback-smtp.us-east-1.amazonses.com", priority: 10 });
+	expect(cf.records.some((one) => one.type === "MX" && one.name === "example.com")).toBe(false);
 });
 
 test("a CNAME is written DNS only, and a long TXT value as strings of 255", async () => {
