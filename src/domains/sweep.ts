@@ -1,11 +1,14 @@
 // The daily pass over proven domains (src/index.ts, the sweep's cron): each is checked again as the panel would (check.ts), so a
 // proof taken out of DNS starts its grace window and, three days on, lapses the domain and closes its inboxes even when nobody
-// opens the panel. The person is told by mail when one lapses: its name and where to fix it, nothing else. Bounded: the domains
+// opens the panel. The person is told when one lapses: by mail, its name and where to fix it, while their mail switch is on, and
+// at their signed webhook by its id (src/notifications/hook.ts). Bounded: the domains
 // checked longest ago first, at most RECHECKS_A_DAY a run, so a run's DNS questions stay few.
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { logFailure } from "../core/logs.ts";
 import { mayTry } from "../guards/attempts.ts";
 import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
+import { tellHook } from "../notifications/hook.ts";
+import { mailWanted } from "../notifications/settings.ts";
 import { checkRow, STORED, type Stored } from "./check.ts";
 
 /** Domains checked in one run; each asks DNS twice. */
@@ -17,7 +20,9 @@ const NOTICES_AN_HOUR = 3;
 
 export type Rechecked = { checked: number; lapsed: number };
 
-async function tellLapse(env: Env, row: Stored, now: number, send: Transport): Promise<void> {
+async function tellLapse(env: Env, row: Stored, now: number, send: Transport | null): Promise<void> {
+	await tellHook(env, row.userId, { kind: "domain_lapsed", domain: row.id }, now);
+	if (!send || !(await mailWanted(env.DB, row.userId, "domains"))) return;
 	if (!(await mayTry(env.DB, `domain-notice:${row.userId}`, NOTICES_AN_HOUR, now))) return;
 	const owner = await env.DB.prepare(`SELECT email FROM "user" WHERE id = ?1`).bind(row.userId).first<{ email: string }>();
 	if (!owner) return;
@@ -43,7 +48,7 @@ export async function recheckDomains(env: Env, now: number, send: Transport | nu
 		done.checked += 1;
 		if (outcome !== "lapsed") continue;
 		done.lapsed += 1;
-		if (send) await tellLapse(env, row, now, send).catch((error: unknown) => logFailure("domain_notice_failed", error));
+		await tellLapse(env, row, now, send).catch((error: unknown) => logFailure("domain_notice_failed", error));
 	}
 	return done;
 }

@@ -104,8 +104,8 @@ const draft: AskView["mail"] = {
 const claude = { clientId: "c_claude", agent: "Claude", mailboxId: "mb_home", mailbox: "sam@rivers.family", server: "imap.gmail.com", reason: null }
 
 export const asks: AskView[] = [
-  { id: "a1", ...claude, state: "waiting", createdAt: start - 600, decidedAt: null, expiresAt: start + 7 * DAY - 600, mail: draft },
-  { id: "a2", ...claude, state: "waiting", createdAt: start - 5 * 3600, decidedAt: null, expiresAt: start + 7 * DAY - 5 * 3600, mail: null },
+  { id: "a1", ...claude, state: "waiting", createdAt: start - 600, decidedAt: null, expiresAt: start + 7 * DAY - 600, revision: 0, mail: draft },
+  { id: "a2", ...claude, state: "waiting", createdAt: start - 5 * 3600, decidedAt: null, expiresAt: start + 7 * DAY - 5 * 3600, revision: 0, mail: null },
   ...Array.from({ length: 11 }, (_, index): AskView => ({
     id: `aw${index}`,
     clientId: "c_home",
@@ -118,11 +118,12 @@ export const asks: AskView[] = [
     createdAt: start - (index + 2) * 2400,
     decidedAt: null,
     expiresAt: start + 6 * DAY,
+    revision: 0,
     mail: { from: "sam@northwind.studio", to: [`client${index + 1}@example.com`], cc: [], bcc: [], subject: `Re: Order ${4400 + index}`, text: `Hello,\n\nYour order ${4400 + index} ships tomorrow.\n\nBest,\nSam`, cut: false, files: [] },
   })),
   ...Array.from({ length: 40 }, (_, index): AskView => {
     const state = index % 9 === 4 ? "failed" : index % 4 === 1 ? "declined" : "sent"
-    return { id: `ad${index}`, ...claude, state, reason: state === "failed" ? "Nobody answered in 7 days." : null, createdAt: start - (index + 1) * DAY, decidedAt: start - (index + 1) * DAY + 900, expiresAt: start + DAY, mail: null }
+    return { id: `ad${index}`, ...claude, state, reason: state === "failed" ? "Nobody answered in 7 days." : null, createdAt: start - (index + 1) * DAY, decidedAt: start - (index + 1) * DAY + 900, expiresAt: start + DAY, revision: 0, mail: null }
   }),
 ]
 

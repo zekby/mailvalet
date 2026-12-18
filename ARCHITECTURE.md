@@ -32,14 +32,14 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/gate/` | Agent inboxes (`README.md`): doors in, carriers out. |
 | `src/domains/` | Own (proven in DNS) and shared inbox domains, their providers and carriers (`README.md`). |
 | `deploy/cloudflare-email-relay/` | A person's own relay Worker for a `relay` domain. |
-| `src/telegram/` | The person's Telegram chat (`README.md`). |
+| `src/telegram/`, `src/notifications/` | Telegram (`README.md`); mail and webhook notices. |
 | `src/files/` | `get_attachment` readers, loaded on use: PDF (`unpdf`), image headers, invites (`ical.js`). |
 | `src/text/` | Cleaning, the fence, sign-in codes, draft Markdown. |
 | `src/panel/` | Panel API (`api.ts`, `types.ts`), `routes/`, D1 `queries/`. The app is `web/`. |
 | `src/pages/` | Static pages (`scripts/pages.ts`), sign-in, consent, `connect.ts` (mailbox sign-in callback). |
 | `src/server/` | Bun + SQLite server for Docker/VPS (`egress.ts`: public addresses only). |
 | `migrations/` | `0000_init.sql` (better-auth part: `bun run schema:auth`), then files that only add. |
-| `src/testing/` | In-memory D1, fake JMAP, token and Resend servers, MCP client, GreenMail, files, the gate. |
+| `src/testing/` | In-memory D1, fake JMAP, token and Resend servers, MCP client, GreenMail, files, gate. |
 
 ## Who is who
 
@@ -98,7 +98,7 @@ A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its f
 
 Sender rules need a trusted authserv-id for the login host; `TRUSTED_AUTHSERV_IDS` adds pairs, only for receivers that strip inbound headers claiming it (RFC 8601 5, `docs/mailbox-sign-in.md`).
 
-An inbox domain's relay secret only signs, its Resend key goes only to Resend's API, its SMTP password only to the exact host typed over TLS; each sealed to the domain's id.
+A domain's relay secret only signs; its Resend key and SMTP password go only to Resend and the host typed (TLS), sealed to its id.
 
 ## What is kept
 
@@ -115,7 +115,7 @@ An inbox domain's relay secret only signs, its Resend key goes only to Resend's 
 | `send_slot` | Each send of the last day (ids and state only). |
 | `hook`, `watch`, `hook_retry` | Webhooks (sealed), folder cursors, retry mail ids. |
 | `activity` | Each call and event: agent, mailbox, tool, outcome, mail ids/counts, refusal words, shield counts. 30 days. |
-| `setting` | Pause switch. |
+| `setting`, `notify_setting` | Pause, notices (sealed webhook). |
 | `telegram_*` | Chat id and switches, link hash, message ids. |
 | `usage_day`, `attempt`, `call_limit` | Daily/hourly counters, per-person call overrides. |
 | `session` | Sessions. No IP address, no browser. |

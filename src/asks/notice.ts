@@ -1,10 +1,13 @@
 // Tells the person that a send waits for their yes, in one place: their Telegram chat when it takes the notice (src/telegram/),
-// by email otherwise. The notice names the agent and the mailbox, never the mail. It goes after the agent's answer.
+// by email otherwise, when their mail switch is on. Their signed webhook, when set, is told beside (src/notifications/hook.ts).
+// The notice names the agent and the mailbox, never the mail. It goes after the agent's answer.
 import { mayTry } from "../guards/attempts.ts";
 import type { Env } from "../core/env.ts";
 import { later } from "../core/later.ts";
 import { logFailure } from "../core/logs.ts";
 import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
+import { tellHook } from "../notifications/hook.ts";
+import { mailWanted } from "../notifications/settings.ts";
 import { tellAsk } from "../telegram/asks.ts";
 import type { Ask } from "./store.ts";
 
@@ -26,7 +29,8 @@ async function mailAsk(env: Env, ask: Ask, mailbox: string, now: number, send: T
 export async function noticeAsk(env: Env, ask: Ask, mailbox: string, now: number, send: Transport | null = mailOn(env) ? smtp(env) : null): Promise<void> {
 	const tell = async (): Promise<void> => {
 		if (await tellAsk(env, ask, now)) return;
-		if (send) await mailAsk(env, ask, mailbox, now, send);
+		if (send && (await mailWanted(env.DB, ask.userId, "asks"))) await mailAsk(env, ask, mailbox, now, send);
 	};
-	await later(tell().catch((error: unknown) => logFailure("ask_notice_failed", error)));
+	const hook = tellHook(env, ask.userId, { kind: "ask_waiting", ask: ask.id, agent: ask.clientId, mailbox: ask.mailboxId }, now);
+	await later(Promise.all([hook, tell().catch((error: unknown) => logFailure("ask_notice_failed", error))]));
 }

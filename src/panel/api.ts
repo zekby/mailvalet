@@ -26,6 +26,8 @@ import { mailboxRoutes } from "./routes/mailboxes.ts";
 import { countsOf } from "./queries/counts.ts";
 import { body, NOT_FOUND, type PanelEnv, refuse } from "./routes/http.ts";
 import { managerRoutes } from "./routes/managers.ts";
+import { notificationRoutes } from "./routes/notifications.ts";
+import { sessionRoutes } from "./routes/sessions.ts";
 import { telegramRoutes } from "./routes/telegram.ts";
 import { telegramState } from "../telegram/link.ts";
 import type { PanelState } from "./types.ts";
@@ -49,6 +51,8 @@ export const panelApi = new Hono<PanelEnv>()
 	.route("/", activityRoutes)
 	.route("/", managerRoutes)
 	.route("/", telegramRoutes)
+	.route("/", sessionRoutes)
+	.route("/", notificationRoutes)
 	.get("/state", async (c) => {
 		const user = c.get("user");
 		const now = nowSeconds();

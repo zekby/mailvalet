@@ -3,17 +3,23 @@ import { Hono } from "hono";
 import * as z from "zod";
 import { isPaused } from "../../auth/account.ts";
 import { draftsBy } from "../../asks/drafts.ts";
+import { editDraft } from "../../asks/edit.ts";
+import { SUBJECT_MAX, TEXT_MAX } from "../../asks/limits.ts";
 import { PAUSED_YES, runAsk } from "../../asks/run.ts";
 import { decide, settleAsks } from "../../asks/store.ts";
 import { nowSeconds } from "../../core/env.ts";
 import { later } from "../../core/later.ts";
-import { followAsk } from "../../telegram/follow.ts";
+import { followAsk, hideChanged } from "../../telegram/follow.ts";
 import { ASKS_ONLY, asksPage, asksPageSize } from "../queries/asks.ts";
 import { body, oneOf, PAGE, type PanelEnv, query, refuse, WORD } from "./http.ts";
 import { namesFor } from "../queries/names.ts";
-import type { Answered, AsksPage, AskView } from "../types.ts";
+import type { Answered, AsksPage, AskView, DraftEdited } from "../types.ts";
 
 export const ANSWER = z.object({ yes: z.boolean() });
+/** A waiting send's new subject and text, and the `revision` of the view they were written in. */
+export const DRAFT_EDIT = z.object({ revision: z.number().int().nonnegative(), subject: z.string().trim().min(1).max(SUBJECT_MAX), text: z.string().max(TEXT_MAX) });
+/** Why an edit was refused: 404 for what is gone, 409 for a send that moved on, 422 for a draft that cannot be written here. */
+const EDIT_STATUS = { not_found: 404, not_waiting: 409, stale: 409, busy: 409, no_draft: 422, cut: 422, too_large: 422, refused: 502, unreachable: 502, method: 502 } as const;
 /** The waiting sends without `only`. `agent` (a clientId) and `mailbox` (an id) narrow the list. */
 export const ASKS_QUERY = z.object({ only: oneOf(ASKS_ONLY), agent: WORD, mailbox: WORD, page: PAGE });
 
@@ -45,6 +51,14 @@ export const askRoutes = new Hono<PanelEnv>()
 			mail: drafts.get(row.mailboxId)?.get(emailId) ?? null,
 		}));
 		return c.json({ rows, total: found.total, counts: found.counts, page: found.page, size: asksPageSize(ask.only) } satisfies AsksPage);
+	})
+	.patch("/asks/:id/draft", body(DRAFT_EDIT), async (c) => {
+		const id = c.req.param("id");
+		const done = await editDraft(c.env, c.get("user").id, id, c.req.valid("json"), nowSeconds());
+		if ("error" in done) return c.json(refuse(done.error, done.said), EDIT_STATUS[done.error]);
+		// A draft shown in the chat is put away: the chat shows the new one only when asked again.
+		await later(hideChanged(c.env, id, nowSeconds()));
+		return c.json(done satisfies DraftEdited);
 	})
 	.post("/asks/:id", body(ANSWER), async (c) => {
 		const sent = c.req.valid("json");

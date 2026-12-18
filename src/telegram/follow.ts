@@ -1,6 +1,6 @@
 // A send's chat message follows its answer, wherever it was given: the chat, the panel, a manager, the agent taking it back, or
 // time. It is edited down to how the send ended, with nothing of its draft, and forgotten. A draft shown longer than
-// SHOWN_MINUTES is hidden again. An edit that fails is tried again by the minute cron.
+// SHOWN_MINUTES is hidden again, and so is one the person changed in the panel. An edit that fails is tried again by the minute cron.
 import { type Ask, ASK_COLUMNS, BY_MANAGER, EXPIRED } from "../asks/store.ts";
 import type { Env } from "../core/env.ts";
 import { telegramOn } from "./bot.ts";
@@ -55,6 +55,18 @@ export async function followAsk(env: Env, askId: string, now: number): Promise<v
 	if (!telegramOn(env)) return;
 	const row = await env.DB.prepare(`${FOLLOWED} WHERE t.ask_id = ?1`).bind(askId).first<Row>();
 	if (row) await settle(env, row, now);
+}
+
+/** A draft the person changed in the panel: put away in the chat if shown there, so a yes there waits until the new one is shown. */
+export async function hideChanged(env: Env, askId: string, now: number): Promise<void> {
+	if (!telegramOn(env)) return;
+	const row = await env.DB.prepare(`${FOLLOWED} WHERE t.ask_id = ?1 AND t.shown_at IS NOT NULL`).bind(askId).first<Row>();
+	const ask = row ? askOf(row) : null;
+	if (!row || !ask) return;
+	// Cleared before the edit of the message, which may fail: the old text never counts as shown again.
+	await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1").bind(askId).run();
+	const chat = await chatOfUser(env, ask.userId);
+	await editIn(env, row.chatId, row.messageId, askSummary(await factsOf(env.DB, ask), now), askButtons(ask.id, chat?.approve ?? false, approvalsOf(env)));
 }
 
 /** The minute cron: messages of sends that ended, or ran out of time, and drafts shown too long. */

@@ -9,6 +9,7 @@ import { ACTIVITY_DAYS } from "../../../src/mcp/activity.ts"
 import type { GrantBody, ManagerRow, Managers, NewManagerBody, PanelState, Provider } from "../../../src/panel/types.ts"
 import { agents, asks, now } from "./mock-data.ts"
 import { decide, today } from "./mock-activity.ts"
+import { controlsAnswer } from "./mock-controls.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
 import { domainAnswer } from "./mock-domains.ts"
 import { dropInboxesOn, inboxAnswer, inboxesOn } from "./mock-inboxes.ts"
@@ -82,6 +83,7 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   if (method === "GET" && path === "/state") return json(state())
   if (method === "GET" && (match = path.match(/^\/names\/(agents|mailboxes)$/))) return json(names(match[1]!, query))
   const listed =
+    controlsAnswer(method, path, query, body) ??
     mailboxAnswer(method, path, query, body) ??
     inboxAnswer(method, path, body) ??
     domainAnswer(method, path, body, { countOn: inboxesOn, dropOn: dropInboxesOn }) ??

@@ -1,8 +1,9 @@
-// One agent: what it did lately, what it may do in each mailbox, how it signs in, and removing it.
+// One agent: what it did lately, what it may do in each mailbox, its webhooks, how it signs in, and removing it.
 import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, KeyRoundIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { AgentGrants } from "@/components/agents/agent-grants"
+import { AgentHooks } from "@/components/agents/agent-hooks"
 import { NewKey, RenameAgent } from "@/components/agents/agent-key"
 import { ListSkeleton, LiveDot, LoadError } from "@/components/bits"
 import { CallRow } from "@/components/call-row"
@@ -73,6 +74,7 @@ function Page({ agent, state }: { agent: AgentPage; state: PanelState }) {
         </div>
       </div>
       <AgentGrants agent={agent} connected={state.counts.mailboxes} />
+      <AgentHooks clientId={agent.clientId} />
       {!agent.calls && agent.mailboxes > 0 && !state.paused && <FirstCall clientId={agent.clientId} />}
       {!!agent.calls && (
         <section>

@@ -2,6 +2,7 @@
 // what was done. The Worker narrows the list and counts it (src/mcp/activity.ts, src/panel/queries/activity.ts).
 import { ActivityIcon } from "lucide-react"
 import { Fragment, useState } from "react"
+import { ActivityExport } from "@/components/activity-export"
 import { ListSkeleton, LoadError } from "@/components/bits"
 import { CallRow, OUTCOME_COPY, TOOL_WORDS } from "@/components/call-row"
 import { Chips, FilterButton, Menu, type Option } from "@/components/list-bits"
@@ -51,7 +52,10 @@ export function ActivityView() {
     <>
       <PageHeader
         title="Activity"
-        actions={<FilterButton open={filters} toggle={() => setFilters(!filters)} active={active} />}
+        actions={<>
+          <FilterButton open={filters} toggle={() => setFilters(!filters)} active={active} />
+          <ActivityExport only={only} />
+        </>}
       />
       <div className="mb-4 flex flex-col gap-3">
         <div id="filters" hidden={!filters} className="flex flex-wrap items-center gap-2">

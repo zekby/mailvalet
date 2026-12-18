@@ -26,6 +26,7 @@ import type { DraftView } from "../asks/drafts.ts";
 import type { TelegramState } from "../telegram/link.ts";
 
 export type * from "./types-inboxes.ts";
+export type * from "./types-controls.ts";
 export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
 
 /** Seconds since 1970, as every time in the contract. */
@@ -113,6 +114,8 @@ export type AskView = {
 	expiresAt: Seconds;
 	/** The draft as it is in the mailbox now, for a waiting ask; null when the mail server did not give it. */
 	mail: DraftView | null;
+	/** Grows with each change of the draft in the panel: an edit names the one it was written from. */
+	revision: number;
 };
 
 /** GET /asks: one page of the sends. `counts`: of that agent and mailbox, by kind. */
