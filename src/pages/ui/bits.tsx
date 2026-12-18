@@ -22,9 +22,9 @@ export function Code(props: { children: string; label?: string }) {
 }
 
 /** One-click deployment to a person's own Cloudflare account. Plain link so CSP loads nothing from another site. */
-export function DeployButton() {
+export function DeployButton(props: { secondary?: boolean } = {}) {
 	return (
-		<a href={DEPLOY_URL} class="btn btn-primary connect button-md">
+		<a href={DEPLOY_URL} class={`btn ${props.secondary ? "btn-outline" : "btn-primary"} connect button-md`}>
 			<Icon class="icon-[ph--cloud-arrow-up] size-5" />
 			Deploy to Cloudflare
 		</a>
@@ -47,11 +47,11 @@ export function Invitation() {
 		<section class="invitation reveal text-center" aria-labelledby="invite">
 			<img class="postal-art pigeon" src="/postal.webp" alt="" width="250" height="250" loading="lazy" />
 			<img class="postmark" src="/postmark.svg" alt="" width="220" height="164" loading="lazy" />
-			<h2 id="invite" class="heading-3">Run it on your own account.</h2>
-			<p class="body-3 mt-3">Deploy your own copy in one click, or open the panel to try it here.</p>
+			<h2 id="invite" class="heading-3">Connect your mailbox in a minute.</h2>
+			<p class="body-3 mt-3">Start free here, or deploy your own copy to Cloudflare in one click.</p>
 			<div class="hero-actions">
-				<DeployButton />
-				<StartButton secondary />
+				<StartButton />
+				<DeployButton secondary />
 			</div>
 		</section>
 	);

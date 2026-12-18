@@ -4,8 +4,8 @@ import { Icon } from "../ui/bits.tsx";
 export function Questions({ calls }: { calls: number }) {
 	const questions = [
 		{
-			q: "Should I self-host Mailvalet?",
-			a: "Yes. Mailvalet is built to run in your own Cloudflare account so your secrets and app passwords stay with you. Click Deploy to Cloudflare above to clone the repo, create your D1 database, and deploy on Cloudflare's free plan.",
+			q: "Can I use Mailvalet without self-hosting?",
+			a: "Yes. Sign in and connect your mailbox here in a minute, or click Deploy to Cloudflare if you prefer to run your own copy on Cloudflare's free plan.",
 		},
 		{
 			q: "Which agents can I connect?",
@@ -13,7 +13,7 @@ export function Questions({ calls }: { calls: number }) {
 		},
 		{
 			q: "Will my email provider work?",
-			a: "Your provider needs to accept an app password and support JMAP or both IMAP and SMTP over TLS. Create a separate app password that you can revoke.",
+			a: "Mailvalet works with JMAP or IMAP and SMTP over TLS using an app password, and with provider sign-in where enabled on the deployment.",
 		},
 		{
 			q: "Can an agent send without asking?",
@@ -33,7 +33,7 @@ export function Questions({ calls }: { calls: number }) {
 		},
 		{
 			q: "How much does it cost?",
-			a: `Mailvalet is AGPL-3.0 open source and free to self-host on Cloudflare's free plan (one Worker and one D1 database). Any hosted copy allows ${calls.toLocaleString("en-US")} calls a day per person by default, subject to a shared limit.`,
+			a: `Self-hosting is free under AGPL-3.0 on Cloudflare's free plan (one Worker and one D1 database). Hosted accounts include up to ${calls.toLocaleString("en-US")} calls a day by default, subject to a shared limit.`,
 		},
 	];
 	return (

@@ -17,16 +17,16 @@ function Hero() {
 			</svg>
 			<h1 id="intro" class="heading-1 ink">Email for AI agents.<br />You set the rules.</h1>
 			<p class="hero-copy">
-				Self-host an open-source MCP server for your own mail server.{" "}
-				<br class="max-lg:hidden" />Choose what each agent can read, draft, and send.
+				An open-source MCP server for your own mailbox.{" "}
+				<br class="max-lg:hidden" />Choose what each agent can read, draft, and send, or self-host on Cloudflare.
 			</p>
 			<div class="hero-actions">
-				<DeployButton />
-				<StartButton secondary />
+				<StartButton />
+				<DeployButton secondary />
 			</div>
 			<div class="proof">
 				<a href={SOURCE_URL}><Icon class="icon-[ph--code] size-4.5" />AGPL-3.0 open source</a>
-				<a href="#self-host"><Icon class="icon-[ph--hard-drives] size-4.5" />Runs on your Cloudflare</a>
+				<a href="#self-host"><Icon class="icon-[ph--hard-drives] size-4.5" />Self-host on Cloudflare</a>
 				<a href="/security"><Icon class="icon-[ph--shield-check] size-4.5" />No mail stored</a>
 			</div>
 		</section>
@@ -103,7 +103,7 @@ function Steps({ address }: { address: string }) {
 				<ol class="columns-three">
 					<li>
 						<h3 class="heading-6">Connect your mailbox</h3>
-						<p>Sign in and add your email address and an app password from your mail provider.</p>
+						<p>Sign in and connect your mailbox with a supported provider sign-in or an app password.</p>
 					</li>
 					<li>
 						<h3 class="heading-6">Add the MCP server</h3>
@@ -124,7 +124,7 @@ export function Home({ env }: { env: Env }) {
 	return (
 		<Page
 			title="Mailvalet | Email for AI agents on your terms"
-			description="Self-host an open-source MCP server for your own mail server on Cloudflare's free plan. Limit access by folder, review replies before sending, and pause any time."
+			description="Open-source MCP server for your own mailbox. Limit what AI agents can read, draft, and send, approve replies first, or self-host on Cloudflare."
 			path="/"
 		>
 			<Hero />
