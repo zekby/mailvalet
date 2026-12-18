@@ -59,7 +59,7 @@ the carrier turns down at a send stops the domain's sending (`operations.ts`). S
 | `providers.ts` | The MX hosts each provider needs and the records to put in DNS. Pure. |
 | `config.ts` | Provider and carrier settings, sealed to the row's id with TOKEN_KEY (`config_enc`, `carrier_enc`). |
 | `check.ts` | The DNS check: proof, take-over, lapse, claim renewal, MX; each outcome kept as a code (`domain_operation`). |
-| `sweep.ts` | The daily recheck (at most 200 a run) and the lapse notice by mail: the domain's name and a panel link only. |
+| `sweep.ts` | The daily recheck (at most 200 a run) and the lapse notice by mail: the domain's name and a link to its page only. |
 | `setup.ts`, `sending.ts` | Setting the provider and the carrier. |
 | `resend.ts` | The person's Resend account: domain, capabilities, records, verification, webhook, connect link. Every answer read through a schema. |
 | `refresh.ts` | A check's look at Resend: verification asked, records kept, a Resend carrier turned ready. |

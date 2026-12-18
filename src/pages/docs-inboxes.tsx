@@ -17,7 +17,7 @@ export function InboxesSection() {
 			<h3>Your own domain</h3>
 			<ol>
 				<li>
-					Under Mailboxes, Domains, add the domain and put the TXT record <code>{"_mailvalet.<domain>"}</code> it shows in DNS. It stays yours while the
+					On the Domains page, add the domain and put the TXT record <code>{"_mailvalet.<domain>"}</code> it shows in DNS. It stays yours while the
 					record stays; a proof gone for 3 days lapses the domain, and its inboxes close. A domain whose mail already goes elsewhere is offered{" "}
 					<code>{"agents.<domain>"}</code> in one click.
 				</li>

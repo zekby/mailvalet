@@ -1,14 +1,15 @@
-// Mailboxes, in three tabs that are always there: the mailboxes the person connected, their agent inboxes, and their own domains.
-// The tab is `?tab=` in the address, and switching keeps the rest of it. A provider's sign-in comes back here and says how it went.
+// Mailboxes, in two tabs that are always there: the mailboxes the person connected, and their agent inboxes. Own domains are a page
+// of their own (domains.tsx), linked beside the tabs, and `?tab=domains` opens it. The tab is `?tab=` in the address, and switching
+// keeps the rest of it. A provider's sign-in comes back here and says how it went.
+import { ArrowRightIcon, GlobeIcon } from "lucide-react"
 import { useEffect } from "react"
-import { useSearchParams } from "react-router"
+import { Link, Navigate, useSearchParams } from "react-router"
 import { ConnectedTab } from "@/components/mailboxes/connected-tab"
-import { DomainsTab } from "@/components/mailboxes/domains"
 import { InboxesTab } from "@/components/mailboxes/inboxes"
 import { PageHeader } from "@/components/shell"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
-import { useDomains, useInboxes } from "@/lib/domain-queries"
+import { useInboxes } from "@/lib/domain-queries"
 import { count } from "@/lib/numbers"
 import { usePanelState } from "@/lib/queries"
 import type { SignInError } from "../../../src/panel/types.ts"
@@ -16,7 +17,6 @@ import type { SignInError } from "../../../src/panel/types.ts"
 const TABS = [
   { value: "connected", label: "Connected" },
   { value: "inboxes", label: "Agent inboxes" },
-  { value: "domains", label: "Domains" },
 ] as const
 type Tab = (typeof TABS)[number]["value"]
 const FIRST: Tab = "connected"
@@ -69,40 +69,49 @@ function useTab(): [Tab, (tab: Tab) => void] {
   return [tab, open]
 }
 
+/** `?tab=domains`: own domains, answered by their page. */
+const DOMAINS_TAB = "domains"
+
 export function MailboxesView() {
+  const [params] = useSearchParams()
+  if (params.get("tab") === DOMAINS_TAB) return <Navigate to="/panel/domains" replace />
+  return <MailboxTabs />
+}
+
+function MailboxTabs() {
   const [tab, open] = useTab()
   const state = usePanelState()
   const inboxes = useInboxes()
-  const domains = useDomains()
   useSignInResult()
   const counts: Record<Tab, number | undefined> = {
     connected: state.data?.counts.mailboxes,
     inboxes: inboxes.data?.rows.length,
-    domains: domains.data?.rows.length,
   }
   return (
     <>
-      <PageHeader title="Mailboxes" />
+      <PageHeader title="Mailboxes" description="The mailboxes you connected, and the agent inboxes your agents use." />
       <Tabs value={tab} onValueChange={(next) => open(TABS.find((one) => one.value === next)?.value ?? FIRST)} className="gap-6">
-        <TabsList className="max-w-full justify-start overflow-x-auto">
-          {TABS.map((one) => {
-            const n = counts[one.value]
-            return (
-              <TabsTrigger key={one.value} value={one.value} className="flex-none px-2.5">
-                {one.label}
-                {n === undefined ? null : <span className="rounded-md bg-foreground/5 px-1.5 text-xs leading-5 tabular-nums">{count(n)}</span>}
-              </TabsTrigger>
-            )
-          })}
-        </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="max-w-full justify-start overflow-x-auto">
+            {TABS.map((one) => {
+              const n = counts[one.value]
+              return (
+                <TabsTrigger key={one.value} value={one.value} className="flex-none px-2.5">
+                  {one.label}
+                  {n === undefined ? null : <span className="rounded-md bg-foreground/5 px-1.5 text-xs leading-5 tabular-nums">{count(n)}</span>}
+                </TabsTrigger>
+              )
+            })}
+          </TabsList>
+          <Link to="/panel/domains" className="text-link text-sm">
+            <GlobeIcon className="size-4" /> Domains <ArrowRightIcon className="size-4" />
+          </Link>
+        </div>
         <TabsContent value="connected">
           <ConnectedTab />
         </TabsContent>
         <TabsContent value="inboxes">
-          <InboxesTab toDomains={() => open("domains")} />
-        </TabsContent>
-        <TabsContent value="domains">
-          <DomainsTab />
+          <InboxesTab />
         </TabsContent>
       </Tabs>
     </>

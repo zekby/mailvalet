@@ -1,0 +1,94 @@
+// Step 2 of a domain's page: how its mail comes in. The ways this copy offers as cards (the free ones first), what the picked one
+// needs, the MX records it asks for, and a check of them now.
+import type { LucideIcon } from "lucide-react"
+import { BuildingIcon, CloudIcon, InboxIcon, InfoIcon, KeyRoundIcon, ServerIcon } from "lucide-react"
+import { useState } from "react"
+import { Records } from "@/components/domains/dns-records"
+import { OptionCard, type Tag } from "@/components/domains/option-card"
+import { ResendPanel, SimplePanel } from "@/components/domains/provider-panels"
+import { RelayPanel } from "@/components/domains/relay-panel"
+import { Section, useCheckNow } from "@/components/domains/section"
+import { StatePill } from "@/components/mailboxes/state-pill"
+import { RadioGroup } from "@/components/ui/radio-group"
+import { toast } from "@/components/ui/toast"
+import { saidOf } from "@/lib/api"
+import { useSetProvider } from "@/lib/domain-queries"
+import { PROVIDER, RECEIVING } from "@/lib/domain-words"
+import type { DomainProvider, DomainProviderBody, DomainView, Receiving } from "../../../../src/panel/types.ts"
+
+/** The free ways first. */
+const ORDER: readonly DomainProvider[] = ["relay", "resend", "cloudflare", "mta"]
+
+const LOOK: Record<DomainProvider, { icon: LucideIcon; tags: readonly Tag[]; records: string }> = {
+  relay: { icon: CloudIcon, tags: [{ text: "Free", free: true }, { text: "Email Routing + relay Worker" }], records: "Email Routing adds these for you." },
+  resend: { icon: KeyRoundIcon, tags: [{ text: "Free tier", free: true }, { text: "Your API key" }], records: "From your Resend account." },
+  cloudflare: { icon: BuildingIcon, tags: [{ text: "Email Routing" }], records: "Email Routing adds these for you." },
+  mta: { icon: ServerIcon, tags: [{ text: "MTA Hooks" }], records: "Point every MX record here." },
+}
+
+const RECORDS_SAID: Record<Receiving, string> = {
+  unchecked: "Not checked yet. Every MX record must name these hosts.",
+  ready: "Every MX record names these hosts. Mail comes in.",
+  failing: "Some MX records name other hosts, or none are set yet.",
+}
+
+export function ReceivingSection({ view, providers }: { view: DomainView; providers: DomainProvider[] }) {
+  const [picked, setPicked] = useState<DomainProvider>(view.provider)
+  const set = useSetProvider()
+  const { button, result } = useCheckNow(view.id)
+  const apply = (body: DomainProviderBody) =>
+    set.mutate(
+      { id: view.id, body },
+      {
+        onSuccess: () => toast.add({ type: "success", title: `Mail comes in through ${PROVIDER[body.provider].label}`, description: "Add the records below, then verify." }),
+        onError: (error) => toast.add({ type: "error", title: "Not changed", description: saidOf(error) }),
+      }
+    )
+  const shown = ORDER.filter((one) => providers.includes(one) || one === view.provider)
+  const receiving = view.records.filter((record) => record.purpose === "receiving")
+  return (
+    <Section
+      id="in"
+      n={2}
+      title="Bring its mail in"
+      said={RECEIVING[view.receiving]}
+      desc="Choose where its MX records point. Mail comes in free through your own Cloudflare or your own Resend."
+    >
+      <RadioGroup aria-label="How mail comes in" value={picked} onValueChange={(next) => setPicked(next as DomainProvider)} className="grid gap-2.5 sm:grid-cols-2">
+        {shown.map((one) => (
+          <OptionCard key={one} group="provider" value={one} icon={LOOK[one].icon} title={PROVIDER[one].label} says={PROVIDER[one].says} tags={LOOK[one].tags} inUse={one === view.provider} />
+        ))}
+      </RadioGroup>
+      {picked !== view.provider ? (
+        <p className="text-[0.8125rem] text-muted-foreground">
+          <InfoIcon className="mr-1.5 inline size-3.5 align-[-2px]" />
+          Mail comes in through {PROVIDER[view.provider].label} until you switch. A new way sets receiving back to Not checked until the next check.
+        </p>
+      ) : null}
+      {picked === "relay" ? (
+        <RelayPanel view={view} secret={set.data?.secret ?? null} pending={set.isPending} make={() => apply({ provider: "relay" })} copied={() => set.reset()} />
+      ) : picked === "resend" ? (
+        <ResendPanel inUse={view.provider === "resend"} pending={set.isPending} connect={(key) => apply({ provider: "resend", key })} />
+      ) : (
+        <SimplePanel provider={picked} inUse={picked === view.provider} pending={set.isPending} use={() => apply({ provider: picked })} />
+      )}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <p className="flex items-center gap-1.5 text-[0.78125rem] font-semibold text-muted-foreground">
+            <InboxIcon className="size-3.5" /> Records for receiving
+          </p>
+          <span className="text-[0.8125rem] text-muted-foreground">{LOOK[view.provider].records}</span>
+        </div>
+        <Records records={receiving} label="Receiving records" empty="Resend lists its records here once your key is connected." />
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <p className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
+            <StatePill tone={RECEIVING[view.receiving].tone} value={RECEIVING[view.receiving].label} />
+            {RECORDS_SAID[view.receiving]}
+          </p>
+          {button("outline")}
+        </div>
+        {result}
+      </div>
+    </Section>
+  )
+}

@@ -67,7 +67,7 @@ test("a proof missing for three days lapses the domain at the daily pass, and it
 	expect(row("d3")).toEqual({ ownership: "verified", failedSince: null, checkedAt: NOW });
 	expect(sent.map((mail) => mail.to)).toEqual(["u1@example.com"]);
 	expect(sent[0]?.text).toContain("gone.example.com");
-	expect(sent[0]?.text).toContain("https://mailvalet.test/panel/mailboxes");
+	expect(sent[0]?.text).toContain("https://mailvalet.test/panel/domains/d1");
 	expect(db.sqlite.prepare("SELECT domain_id AS id, outcome FROM domain_operation ORDER BY domain_id").all()).toEqual([
 		{ id: "d1", outcome: "lapsed" },
 		{ id: "d2", outcome: "record_missing" },

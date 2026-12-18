@@ -1,6 +1,6 @@
 // What the panel reads and changes of agent inboxes and own domains, cached by TanStack Query beside queries.ts. A change that
 // answers a domain's view puts it in place of the cached one; the lists that show the domain are read again.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { DomainProviderBody, DomainSendingBody, DomainView, InboxBody } from "../../../src/panel/types.ts"
 import { domainApi, inboxApi } from "./domain-api.ts"
 import { keys } from "./queries.ts"
@@ -16,7 +16,7 @@ export const useInboxes = () => useQuery({ queryKey: keys.inboxes, queryFn: inbo
 /** The person's own domains, the copy's shared ones, and the ways a domain gets and sends its mail on this copy. */
 export const useDomains = () => useQuery({ queryKey: domainKeys.list, queryFn: domainApi.list })
 
-/** One domain with the records it needs, read when its setup opens. */
+/** One domain with the records it needs, read when its page opens. */
 export const useDomain = (id: string) => useQuery({ queryKey: domainKeys.one(id), queryFn: () => domainApi.one(id) })
 
 export function useNewInbox() {
@@ -61,7 +61,7 @@ export function useVerifyDomain() {
   return useMutation({ mutationFn: domainApi.verify, onSuccess: (checked, id) => settle(id, checked.view, true) })
 }
 
-/** A relay's new secret is in this mutation's answer only: it is kept nowhere once the dialog that asked is gone. */
+/** A relay's new secret is in this mutation's answer only: it is kept nowhere once the page that asked is left. */
 export function useSetProvider() {
   const settle = useSettle()
   return useMutation({
@@ -94,14 +94,14 @@ export function useTestSending() {
   return useMutation({ mutationFn: domainApi.testSending, onSettled: (_answer, _error, id) => settle(id) })
 }
 
-/** Removing a domain removes its inboxes and every grant on them, so every view is read again. */
+/**
+ * Removing a domain removes its inboxes and every grant on them, so every view is read again, but the domain's own: its page is
+ * still open until the caller leaves it, and reading it now would only answer that it is gone.
+ */
 export function useRemoveDomain() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: domainApi.remove,
-    onSuccess: (_answer, id) => {
-      client.removeQueries({ queryKey: domainKeys.one(id) })
-      return client.invalidateQueries()
-    },
+    onSuccess: (_answer, id) => client.invalidateQueries({ predicate: (query) => query.queryHash !== hashKey(domainKeys.one(id)) }),
   })
 }

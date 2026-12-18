@@ -1,6 +1,6 @@
-// The frame of every panel view: the top bar, the section links (a tab bar on a phone), the account menu with Settings, and the pause notice.
+// The frame of every panel view: the top bar, the six section links (a tab bar on a phone), the account menu with Settings, and the pause notice.
 import type { LucideIcon } from "lucide-react"
-import { ActivityIcon, ArrowUpRightIcon, BookOpenIcon, BotIcon, InboxIcon, LayoutDashboardIcon, LogOutIcon, PauseIcon, PlayIcon, SettingsIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react"
+import { ActivityIcon, ArrowUpRightIcon, BookOpenIcon, BotIcon, GlobeIcon, InboxIcon, LayoutDashboardIcon, LogOutIcon, PauseIcon, PlayIcon, SettingsIcon, ShieldCheckIcon, UserRoundIcon } from "lucide-react"
 import { useLayoutEffect, useRef } from "react"
 import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigationType } from "react-router"
 import { cn } from "cn"
@@ -31,6 +31,7 @@ const SECTIONS: readonly Section[] = [
   { to: "/panel/overview", label: "Overview", icon: LayoutDashboardIcon },
   { to: "/panel/agents", label: "Agents", icon: BotIcon },
   { to: "/panel/mailboxes", label: "Mailboxes", icon: InboxIcon },
+  { to: "/panel/domains", label: "Domains", icon: GlobeIcon },
   { to: "/panel/approvals", label: "Approvals", icon: ShieldCheckIcon },
   { to: "/panel/activity", label: "Activity", icon: ActivityIcon },
 ]
@@ -71,14 +72,14 @@ function TabBar() {
   return (
     <nav
       aria-label="Panel"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t h-(--tab-height) bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t h-(--tab-height) bg-background pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {SECTIONS.map((section) => (
         <NavLink
           key={section.to}
           to={section.to}
           className={({ isActive }) =>
-            cn("relative flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground", isActive && "text-primary")
+            cn("relative flex min-w-0 flex-col items-center justify-center gap-1 text-[0.65625rem] font-medium text-muted-foreground", isActive && "text-primary")
           }
         >
           <section.icon aria-hidden="true" className="size-5" />
@@ -169,7 +170,7 @@ function RouteFocus() {
   useLayoutEffect(() => {
     const section = SECTIONS.find(({ to }) => pathname === to || pathname.startsWith(to + "/"))
     const label = pathname.startsWith("/panel/agents/") && pathname.split("/").length === 5
-      ? "Mailbox access" : pathname.startsWith(SETTINGS) ? "Settings" : section?.label
+      ? "Mailbox access" : pathname === "/panel/domains/new" ? "Add domain" : pathname.startsWith(SETTINGS) ? "Settings" : section?.label
     document.title = (label ?? "Panel") + " · Mailvalet"
     if (previous.current !== pathname && navigation !== "POP") {
       document.getElementById("main")?.focus({ preventScroll: true })

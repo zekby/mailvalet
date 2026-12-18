@@ -63,6 +63,9 @@ export function domainName(text: string): string | null {
 	return parsed.isIcann && !parsed.isIp && parsed.domain ? name : null;
 }
 
+/** The registrable domain `name` is under, itself when it is one: example.co.uk for agents.example.co.uk. Null for anything else. */
+export const apexOf = (name: string): string | null => parse(name).domain ?? null;
+
 /** The shared domains of INBOX_DOMAINS, sorted. An entry that is not a domain name is left out. */
 export function sharedDomains(env: Pick<Env, "INBOX_DOMAINS">): string[] {
 	return [...new Set((env.INBOX_DOMAINS ?? "").split(",").flatMap((entry) => domainName(entry) ?? []))].sort();
