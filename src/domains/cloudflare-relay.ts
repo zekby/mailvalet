@@ -14,12 +14,11 @@ const MODULE = "relay.js";
 const RULES_LISTED = 50;
 
 /**
- * The relay Worker's name for a domain: one per domain, so two domains in one account never share a door or a secret. A name
- * past SCRIPT_MAX is cut and ends in a short hash of the domain, the same at every setup.
+ * The relay Worker's name for a domain: one per domain, so two domains in one account never share a door or a secret. Always ends
+ * in a short hash of the exact domain so dots and hyphens never collide, cut to fit SCRIPT_MAX when longer.
  */
 export async function relayScript(domain: string): Promise<string> {
 	const whole = `${SCRIPT_PREFIX}${domain.replaceAll(".", "-")}`;
-	if (whole.length <= SCRIPT_MAX) return whole;
 	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(domain)));
 	const hash = [...digest.slice(0, HASH_CHARS / 2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 	return `${whole.slice(0, SCRIPT_MAX - HASH_CHARS - 1).replace(/-+$/, "")}-${hash}`;

@@ -60,11 +60,11 @@ async function secretOf(id: string): Promise<string> {
 	return config.secret;
 }
 
-test("relay: the domain's own Worker with a new secret, off workers.dev, Email Routing, the catch-all and the proof; then verified", async () => {
+test("relay: own Worker, off workers.dev, routing, catch-all and proof; verified", async () => {
 	const id = await added("example.com");
 	const done = await setUp(id, "relay");
 	if ("error" in done) throw new Error(done.said);
-	const script = "mailvalet-relay-example-com";
+	const script = await relayScript("example.com");
 	expect(done).toMatchObject({ outcome: "verified", script, wrote: 1, literalRules: 0, tokens: `https://dash.cloudflare.com/${CF_ACCOUNT}/api-tokens` });
 	expect(done.view).toMatchObject({ provider: "relay", ownership: "verified", receiving: "ready" });
 	const uploaded = cf.scripts.get(script);
@@ -92,17 +92,19 @@ test("relay: the domain's own Worker with a new secret, off workers.dev, Email R
 	expect(cf.scripts.get(script)?.metadata.bindings[1]?.text).toBe(await secretOf(id));
 });
 
-test("two domains of one account get a Worker each, so neither takes the other's door", async () => {
+test("two domains get separate Workers", async () => {
 	const first = await added("example.com");
 	const second = await added("example.org");
-	expect(await setUp(first, "relay")).toMatchObject({ script: "mailvalet-relay-example-com" });
-	expect(await setUp(second, "relay")).toMatchObject({ script: "mailvalet-relay-example-org" });
-	expect(cf.scripts.get("mailvalet-relay-example-com")?.metadata.bindings[0]?.text).toBe(relayEndpoint(env, first));
-	expect(cf.scripts.get("mailvalet-relay-example-org")?.metadata.bindings[0]?.text).toBe(relayEndpoint(env, second));
+	const [s1, s2] = [await relayScript("example.com"), await relayScript("example.org")];
+	expect(await setUp(first, "relay")).toMatchObject({ script: s1 });
+	expect(await setUp(second, "relay")).toMatchObject({ script: s2 });
+	expect(cf.scripts.get(s1)?.metadata.bindings[0]?.text).toBe(relayEndpoint(env, first));
+	expect(cf.scripts.get(s2)?.metadata.bindings[0]?.text).toBe(relayEndpoint(env, second));
 });
 
-test("a Worker's name is the domain's, cut to 63 characters with a hash of the whole name when longer", async () => {
-	expect(await relayScript("example.com")).toBe("mailvalet-relay-example-com");
+test("Worker names hash the exact domain and fit 63 chars", async () => {
+	expect(await relayScript("example.com")).toMatch(/^mailvalet-relay-example-com-[0-9a-f]{8}$/);
+	expect(await relayScript("example.co.uk")).not.toBe(await relayScript("example-co.uk"));
 	const long = `${"a".repeat(40)}.${"b".repeat(20)}.example.com`;
 	const named = await relayScript(long);
 	expect(named.length).toBeLessThanOrEqual(63);
@@ -132,7 +134,7 @@ test("a catch-all in use is replaced only once the person agrees, and rules of s
 	expect(cf.writes).toEqual([]);
 	const done = await setUp(id, "relay", true);
 	expect(done).toMatchObject({ outcome: "verified", literalRules: 2 });
-	expect(cf.catchAll.get(ZONE)?.actions).toEqual([{ type: "worker", value: ["mailvalet-relay-example-com"] }]);
+	expect(cf.catchAll.get(ZONE)?.actions).toEqual([{ type: "worker", value: [await relayScript("example.com")] }]);
 	expect(cf.writes.some((one) => one.endsWith("/email/routing/dns"))).toBe(false);
 });
 
@@ -178,10 +180,11 @@ test("failing subdomain disable keeps the stored and live relay secrets matched"
 		}
 		return base(req);
 	}) as typeof fetch;
+	const script = await relayScript("example.com");
 	expect(await setUp(id, "relay")).toHaveProperty("error");
 	const first = await secretOf(id);
-	expect(cf.scripts.get("mailvalet-relay-example-com")?.metadata.bindings[1]?.text).toBe(first);
+	expect(cf.scripts.get(script)?.metadata.bindings[1]?.text).toBe(first);
 	expect(await setUp(id, "relay")).toHaveProperty("error");
 	expect(await secretOf(id)).toBe(first);
-	expect(cf.scripts.get("mailvalet-relay-example-com")?.metadata.bindings[1]?.text).toBe(first);
+	expect(cf.scripts.get(script)?.metadata.bindings[1]?.text).toBe(first);
 });
