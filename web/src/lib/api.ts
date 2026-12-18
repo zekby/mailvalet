@@ -2,7 +2,7 @@
 import { hc, parseResponse } from "hono/client"
 import { clockZone } from "./time.ts"
 import type { PanelApi } from "../../../src/panel/api.ts"
-import type { ActivityFilter, AgentsQuery, AnswerBody, ApiError, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
+import type { ActivityFilter, AgentsQuery, AnswerBody, ApiError, AsksQuery, ConnectBody, GrantBody, GrantsQuery, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
 
 const SIGN_IN = "/sign-in"
 
@@ -54,10 +54,11 @@ async function panelFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   throw new PanelError(isApiError(sent) ? sent : UNKNOWN, response.status)
 }
 
-const client = hc<PanelApi>("/api/panel", { fetch: panelFetch, init: { credentials: "same-origin" } })
+/** The typed client every call goes through; domain-api.ts reads it too. */
+export const client = hc<PanelApi>("/api/panel", { fetch: panelFetch, init: { credentials: "same-origin" } })
 const agent = client.agents[":clientId"]
 const grant = agent.grants[":mailboxId"]
-const seg = encodeURIComponent
+export const seg = encodeURIComponent
 
 /** What a picker searches: the person's agents by name, or their mailboxes by address. */
 export type NameKind = "agents" | "mailboxes"
@@ -71,10 +72,6 @@ export const api = {
   mailSignIn: (provider: MailSignIn, json: SignInBody) => parseResponse(client.mailboxes["sign-in"][":provider"].$post({ param: { provider }, json })),
   removeMailbox: (id: string) => parseResponse(client.mailboxes[":id"].$delete({ param: { id: seg(id) } })),
   shape: (id: string) => parseResponse(client.mailboxes[":id"].shape.$get({ param: { id: seg(id) } })),
-  inboxes: () => parseResponse(client.inboxes.$get()),
-  newInbox: (json: NewInboxBody) => parseResponse(client.inboxes.$post({ json })),
-  changeInbox: (id: string, json: InboxBody) => parseResponse(client.inboxes[":id"].$patch({ param: { id: seg(id) }, json })),
-  removeInbox: (id: string) => parseResponse(client.inboxes[":id"].$delete({ param: { id: seg(id) } })),
   agents: (query: AgentsQuery) => parseResponse(client.agents.$get({ query: { ...query, zone: clockZone() } })),
   newAgent: (json: NewAgentBody) => parseResponse(client.agents.$post({ json })),
   agent: (clientId: string) => parseResponse(agent.$get({ param: { clientId: seg(clientId) }, query: { zone: clockZone() } })),

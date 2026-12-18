@@ -25,9 +25,9 @@ export type InboxRow = {
 	createdAt: number;
 	/**
 	 * What it holds now (src/domains/hold.ts): its kind of domain, whether it sends, whether it is paused. Null: its domain no longer
-	 * holds it, so it takes no mail and opens nothing. Optional only until the panel app (web/) reads it; then required.
+	 * holds it, so it takes no mail and opens nothing.
 	 */
-	hold?: Hold | null;
+	hold: Hold | null;
 };
 
 /** The connected mailboxes an inbox's mail can land in, by address. */

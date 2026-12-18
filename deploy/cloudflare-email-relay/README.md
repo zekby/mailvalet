@@ -9,8 +9,9 @@ sending server is told: taken, turned away, or try again later.
 
 ## Set it up
 
-1. In the Mailvalet panel, open your domain and choose **Relay** as the way its mail comes in. Copy the door address and the
-   relay secret. The secret is shown once. If you lose it, make a new one there.
+1. In the Mailvalet panel, open Mailboxes, Domains, then **Setup & DNS** of your domain, and choose **Your Cloudflare** as the
+   way its mail comes in. Copy the door address and the relay secret. The secret is shown once. If you lose it, make a new one
+   there.
 2. Deploy this Worker on the Cloudflare account that has your domain:
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/zekby/mailvalet/tree/main/deploy/cloudflare-email-relay)
@@ -25,7 +26,7 @@ sending server is told: taken, turned away, or try again later.
 
 3. In the Cloudflare dashboard, open your domain, then **Email** and **Email Routing**. Turn it on, so Cloudflare adds its MX
    records. Under **Routing rules**, set the catch-all address to **Send to a Worker** and pick `mailvalet-email-relay`.
-4. Back in the Mailvalet panel, check the domain. When it shows receiving ready, make an inbox on it.
+4. Back in the Mailvalet panel, choose **Verify DNS**. When receiving shows ready, make an inbox on it.
 
 ## Change the secret
 

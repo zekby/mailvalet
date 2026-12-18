@@ -1,61 +1,62 @@
-// Making an agent inbox, or changing who may write to one.
-import { TriangleAlertIcon } from "lucide-react"
+// Making an agent inbox: its address on one of the domains the person may use (their own proven ones, then the copy's shared
+// ones), the connected mailbox its mail lands in, and who may write to it.
+import { PlusIcon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
-import { PatternInput } from "@/components/grant/pattern-input"
-import { ToggleRule } from "@/components/grant/rule-fields"
+import { AcceptFields, problemOf } from "@/components/mailboxes/inbox-senders"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { saidOf } from "@/lib/api"
-import { useChangeInbox, useNewInbox } from "@/lib/queries"
-import { ACCEPT } from "../../../../src/gate/accept.ts"
-import type { Accept, InboxRow, Inboxes } from "../../../../src/panel/types.ts"
+import { useNewInbox } from "@/lib/domain-queries"
+import { many } from "@/lib/numbers"
+import type { Accept, Inboxes } from "../../../../src/panel/types.ts"
 
-/** What stops a save: the Worker's own ACCEPT schema. "Only these senders" on with nobody named is a problem, never "anyone". */
-function problemOf(accept: Accept): string | undefined {
-  if (accept.from !== undefined && accept.from.length === 0) return "Name at least one sender, or turn this off."
-  const checked = ACCEPT.safeParse(accept)
-  return checked.success ? undefined : (checked.error.issues[0]?.message ?? "Check the senders.")
+const LOCAL_MAX = 64
+
+type Props = {
+  inboxes: Inboxes
+  /** The copy's shared domains: inboxes there only reply, and a person may have `sharedMax` of them. */
+  shared: string[]
+  sharedMax: number
+  /** Opens connecting a mailbox, for a person with none to land mail in. */
+  onConnect: () => void
+  onOpenChange: (open: boolean) => void
 }
 
-function AcceptFields({ accept, onChange, problem }: { accept: Accept; onChange: (next: Accept) => void; problem: string | undefined }) {
-  const only = accept.from !== undefined
+function DomainGroup({ label, names }: { label: string; names: string[] }) {
+  if (names.length === 0) return null
   return (
-    <>
-      <ToggleRule
-        id="inbox-verified"
-        title="Only senders that pass DMARC"
-        description="Cloudflare checks the sender's domain. Mail it cannot check is turned away."
-        checked={accept.verified !== false}
-        onChange={(on) => onChange({ ...accept, verified: on })}
-      />
-      <ToggleRule
-        id="inbox-senders"
-        title="Only these senders"
-        description="A sender counts only when its DMARC passes."
-        checked={only}
-        onChange={(on) => onChange({ ...accept, from: on ? [] : undefined })}
-      />
-      {only ? <PatternInput label="Senders" placeholder="billing@shop.com or *@shop.com" value={accept.from ?? []} onChange={(from) => onChange({ ...accept, from })} problem={problem} /> : null}
-    </>
+    <SelectGroup>
+      <SelectLabel>{label}</SelectLabel>
+      {names.map((one) => (
+        <SelectItem key={one} value={one}>
+          {one}
+        </SelectItem>
+      ))}
+    </SelectGroup>
   )
 }
 
-export function NewInboxDialog({ inboxes, onOpenChange }: { inboxes: Inboxes; onOpenChange: (open: boolean) => void }) {
+export function NewInboxDialog({ inboxes, shared, sharedMax, onConnect, onOpenChange }: Props) {
+  const own = inboxes.domains.filter((one) => !shared.includes(one))
+  const onShared = inboxes.domains.filter((one) => shared.includes(one))
   const [local, setLocal] = useState("")
-  const [domain, setDomain] = useState(inboxes.domains[0] ?? "")
-  const [landing, setLanding] = useState(inboxes.landings[0]?.id ?? "")
+  const [picked, setPicked] = useState(own[0] ?? onShared[0] ?? "")
+  const [chosen, setChosen] = useState("")
   const [accept, setAccept] = useState<Accept>({ verified: true })
   const make = useNewInbox()
-  const address = `${local.trim().toLowerCase()}@${domain}`
+  // A mailbox connected while this is open shows up here, and is the one taken until another is chosen.
+  const landing = inboxes.landings.some((one) => one.id === chosen) ? chosen : (inboxes.landings[0]?.id ?? "")
+  const address = `${local.trim().toLowerCase()}@${picked}`
   const problem = problemOf(accept)
+  const ready = local.trim() !== "" && picked !== "" && landing !== "" && problem === undefined
   const submit = () => {
-    if (!local.trim() || !landing || problem || make.isPending) return
+    if (!ready || make.isPending) return
     make.mutate(
       { address, landing, accept },
       {
@@ -68,7 +69,7 @@ export function NewInboxDialog({ inboxes, onOpenChange }: { inboxes: Inboxes; on
   }
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add an agent inbox</DialogTitle>
           <DialogDescription>An address of its own for agents. Its mail is written into a new folder of the mailbox you pick; agents with access see only that mail.</DialogDescription>
@@ -90,40 +91,49 @@ export function NewInboxDialog({ inboxes, onOpenChange }: { inboxes: Inboxes; on
             <Field>
               <FieldLabel htmlFor="inbox-local">Address</FieldLabel>
               <div className="flex items-center gap-2">
-                <Input id="inbox-local" required maxLength={64} placeholder="billing-bot" value={local} onChange={(event) => setLocal(event.target.value)} />
+                <Input id="inbox-local" required autoComplete="off" spellCheck={false} maxLength={LOCAL_MAX} placeholder="billing-bot" className="font-mono" value={local} onChange={(event) => setLocal(event.target.value)} />
                 <span className="text-sm text-muted-foreground">@</span>
-                <Select items={inboxes.domains.map((one) => ({ value: one, label: one }))} value={domain} onValueChange={(next) => typeof next === "string" && setDomain(next)}>
-                  <SelectTrigger aria-label="Domain" className="max-w-56">
+                <Select items={inboxes.domains.map((one) => ({ value: one, label: one }))} value={picked} onValueChange={(next) => typeof next === "string" && setPicked(next)}>
+                  <SelectTrigger aria-label="Domain" className="max-w-56 font-mono">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <DomainGroup label="Your domains" names={own} />
+                    <DomainGroup label="Shared, replies only" names={onShared} />
+                  </SelectContent>
+                </Select>
+              </div>
+              {shared.includes(picked) ? (
+                <FieldDescription>
+                  A shared domain: the inbox only replies, to the verified sender of the mail it answers. You can have {many(sharedMax, "inbox", "inboxes")} on shared domains.
+                </FieldDescription>
+              ) : null}
+            </Field>
+            <Field>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel>Lands in</FieldLabel>
+                <Button type="button" size="xs" variant="ghost" onClick={onConnect}>
+                  <PlusIcon data-icon="inline-start" /> Connect a mailbox
+                </Button>
+              </div>
+              {inboxes.landings.length > 0 ? (
+                <Select items={inboxes.landings.map((one) => ({ value: one.id, label: one.name }))} value={landing} onValueChange={(next) => typeof next === "string" && setChosen(next)}>
+                  <SelectTrigger aria-label="Landing mailbox">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      {inboxes.domains.map((one) => (
-                        <SelectItem key={one} value={one}>
-                          {one}
+                      {inboxes.landings.map((one) => (
+                        <SelectItem key={one.id} value={one.id}>
+                          {one.name}
                         </SelectItem>
                       ))}
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-              </div>
-            </Field>
-            <Field>
-              <FieldLabel>Lands in</FieldLabel>
-              <Select items={inboxes.landings.map((one) => ({ value: one.id, label: one.name }))} value={landing} onValueChange={(next) => typeof next === "string" && setLanding(next)}>
-                <SelectTrigger aria-label="Landing mailbox">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {inboxes.landings.map((one) => (
-                      <SelectItem key={one.id} value={one.id}>
-                        {one.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              ) : (
+                <p className="text-sm text-muted-foreground">No mailbox connected yet. Connect one for its mail to land in.</p>
+              )}
               <FieldDescription>A mailbox you keep for agents is best: then Mailvalet holds no password of your own mail.</FieldDescription>
             </Field>
             <AcceptFields accept={accept} onChange={setAccept} problem={problem} />
@@ -131,52 +141,13 @@ export function NewInboxDialog({ inboxes, onOpenChange }: { inboxes: Inboxes; on
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={make.isPending || !local.trim() || !landing || problem !== undefined}>
+              <Button type="submit" disabled={make.isPending || !ready}>
                 {make.isPending ? <Spinner data-icon="inline-start" /> : null}
                 Add inbox
               </Button>
             </DialogFooter>
           </FieldGroup>
         </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function AcceptDialog({ row, onOpenChange }: { row: InboxRow; onOpenChange: (open: boolean) => void }) {
-  const [accept, setAccept] = useState<Accept>(row.accept ?? { verified: true })
-  const change = useChangeInbox()
-  const problem = problemOf(accept)
-  const save = () =>
-    change.mutate(
-      { id: row.id, accept },
-      {
-        onSuccess: () => {
-          toast.add({ type: "success", title: "Saved", description: row.address })
-          onOpenChange(false)
-        },
-        onError: (error) => toast.add({ type: "error", title: "Not saved", description: saidOf(error) }),
-      },
-    )
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="wrap-anywhere">Who may write to {row.address}</DialogTitle>
-          <DialogDescription>Mail that does not fit is turned away before it reaches your mailbox.</DialogDescription>
-        </DialogHeader>
-        <FieldGroup>
-          <AcceptFields accept={accept} onChange={setAccept} problem={problem} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="button" disabled={change.isPending || problem !== undefined} onClick={save}>
-              {change.isPending ? <Spinner data-icon="inline-start" /> : null}
-              Save
-            </Button>
-          </DialogFooter>
-        </FieldGroup>
       </DialogContent>
     </Dialog>
   )

@@ -24,6 +24,7 @@ All notable changes to Mailvalet are documented here. Upgrade a self-hosted copy
 - A domain on Resend is set up there with only what it is used for (receiving as provider, sending as carrier). Each check asks Resend to verify it until it has, keeps the records Resend asks for, and turns a Resend carrier ready once its SPF and DKIM records are verified, even while receiving waits.
 - The Docker and VPS server reads `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`, `INBOX_MX` and `GATE_HOOK_KEY`.
 - Migration `0005_domain_carriers.sql`: `inbox_domain.carrier`, `carrier_enc`.
+- Panel: Mailboxes has three tabs that are always there, Connected, Agent inboxes and Domains (`?tab=`). Domains: add one (with a warning and a one-click subdomain when its mail already goes elsewhere), choose how its mail comes in (a relay's secret shown once, a Deploy to Cloudflare link, a Resend key), its DNS records with copy buttons and setup links, a check that says what it found, and how it sends with a test mail. Agent inboxes: pause, move to another mailbox, change who may write, on own or shared domains.
 
 ## 0.1.0
 

@@ -87,7 +87,7 @@ agent must see nothing else.
    (`deploy/cloudflare-email-relay/README.md`). `resend`: a Resend key. `mta`: this copy's MTA (`INBOX_MX`, `GATE_HOOK_KEY`).
 3. Choose how it sends: `MAIL_OUT` (the `send_email` binding in `wrangler.jsonc`, Workers Paid, a `cloudflare` domain), an SMTP
    login, or a Resend key. Without one, its inboxes read and draft only. Shared domains send only through `MAIL_OUT`.
-4. In the panel, Mailboxes, Add an agent inbox: the address, the mailbox it lands in, and who may write to it.
+4. In the panel, Mailboxes, Agent inboxes, Add agent inbox: the address, the mailbox it lands in, and who may write to it.
 
 `INBOX_PROVISIONING=off` stops new domains and inboxes; `INBOX_SENDING=off` stops every inbox's sending. Docker and the standalone
 server take mail through the HTTP doors only.
