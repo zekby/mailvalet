@@ -76,7 +76,7 @@ test("a search that spends its budget on mail it cannot show says so, and its ne
 	expect(first).toMatchObject({ incomplete: true, note: expect.stringContaining("next_offset"), next_offset: expect.any(String) });
 	expect(raws.reads()).toBe(CHECKS_MAX);
 	const next = await r.call("search_mail", { mailbox: r.mailbox, offset: first.next_offset });
-	expect(ids(next)).toEqual(["good"]);
+	expect({ next, reads: raws.reads(), asked: raws.asked, seen: r.jmap.seen }).toMatchObject({ next: { mails: [{ mail: "good" }] }, reads: CHECKS_MAX + 1 });
 	expect(next.incomplete).toBeUndefined();
 	expect(next.next_offset).toBeUndefined();
 	expect(raws.reads()).toBe(CHECKS_MAX + 1);
