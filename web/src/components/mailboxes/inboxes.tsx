@@ -2,6 +2,7 @@
 // With none yet, it says what is missing first: a domain, or a mailbox for the mail to land in.
 import { GlobeIcon, InboxIcon, type LucideIcon, MailPlusIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
+import { Link } from "react-router"
 import { ListSkeleton, LoadError } from "@/components/bits"
 import { ConnectDialog } from "@/components/mailboxes/connect-dialog"
 import { InboxCard } from "@/components/mailboxes/inbox-card"
@@ -14,7 +15,7 @@ import { count } from "@/lib/numbers"
 
 type Missing = { icon: LucideIcon; title: string; said: string; action: React.ReactNode }
 
-export function InboxesTab({ toDomains }: { toDomains: () => void }) {
+export function InboxesTab() {
   const inboxes = useInboxes()
   const domains = useDomains()
   const [adding, setAdding] = useState(false)
@@ -39,7 +40,7 @@ export function InboxesTab({ toDomains }: { toDomains: () => void }) {
             ? "An agent inbox can be made once its domain's TXT record checks out. Open Domains to check it."
             : "An agent inbox lives on a domain you own. Add one and prove it with a TXT record; a subdomain such as agents.example.com works well.",
           action: (
-            <Button onClick={toDomains}>
+            <Button render={<Link to={hasOwn ? "/panel/domains" : "/panel/domains/new"} />} nativeButton={false}>
               <GlobeIcon data-icon="inline-start" /> {hasOwn ? "Open Domains" : "Add a domain"}
             </Button>
           ),

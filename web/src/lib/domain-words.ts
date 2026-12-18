@@ -1,5 +1,6 @@
 // The words the panel uses for a domain's states, its providers and carriers, and what a check found.
 import type { CarrierKind, DnsRecord, DomainCheck, DomainOutcome, DomainProvider, DomainRow, Ownership, Receiving, Sending } from "../../../src/panel/types.ts"
+import { relative } from "./time.ts"
 
 /** How a state reads at a glance: fine, waiting on the person or on DNS, broken, or not set. */
 export type Tone = "ok" | "wait" | "bad" | "idle"
@@ -26,8 +27,8 @@ const SENDING: Record<Sending, Said> = {
 export type Choice = { label: string; says: string }
 
 export const PROVIDER: Record<DomainProvider, Choice> = {
-  relay: { label: "Your Cloudflare", says: "Free. Email Routing on your own Cloudflare account, and a small relay Worker you deploy in one click." },
-  resend: { label: "Your Resend", says: "Free tier. Your Resend account takes the mail and hands it over with a signed webhook." },
+  relay: { label: "Your Cloudflare", says: "Email Routing on your own Cloudflare account, and a small relay Worker you deploy in one click." },
+  resend: { label: "Your Resend", says: "Your Resend account takes the mail and hands it over with a signed webhook." },
   cloudflare: { label: "This copy's Cloudflare", says: "For a domain whose DNS is on the Cloudflare account that runs this Mailvalet." },
   mta: { label: "This copy's mail server", says: "MX records point at the mail server this Mailvalet runs." },
 }
@@ -50,6 +51,32 @@ export const carrierLabel = (row: Pick<DomainRow, "carrier" | "provider">): stri
 /** The domain's sending state, or the draft-only word when it has no way to send. */
 export const sendingState = (row: Pick<DomainRow, "carrier" | "provider" | "sending">): Said =>
   row.sending !== "suspended" && draftOnly(row) ? { label: DRAFT_ONLY.label, tone: "idle" } : SENDING[row.sending]
+
+/** What the domain's proof asks of the person next. */
+export function ownershipSays(row: Pick<DomainRow, "ownership" | "verifiedAt">): string {
+  if (row.ownership === "pending") return "Add one TXT record, then verify."
+  if (row.ownership === "lapsed") return "The TXT record is gone. Put it back."
+  return `Proven ${row.verifiedAt ? relative(row.verifiedAt) : "already"}. Checked again every day.`
+}
+
+const RECEIVING_SAYS: Record<Receiving, string> = { unchecked: "Add the MX records, then verify.", ready: "", failing: "Its MX records do not point here yet." }
+
+/** What its receiving asks of the person next, or how its mail comes in. */
+export const receivingSays = (row: Pick<DomainRow, "receiving" | "provider">): string =>
+  row.receiving === "ready" ? `Comes in through ${PROVIDER[row.provider].label}.` : RECEIVING_SAYS[row.receiving]
+
+const SENDING_SAYS: Record<Sending, string> = {
+  off: "Starts once the domain is verified and its records are in place.",
+  ready: "",
+  suspended: "The carrier turned the login or key down. Save a new one.",
+}
+
+/** What its sending asks of the person next, or how its mail goes out. */
+export function sendingSays(row: Pick<DomainRow, "ownership" | "sending" | "carrier" | "provider">): string {
+  if (row.ownership === "lapsed") return "Waits for the proof to come back."
+  if (row.sending !== "suspended" && draftOnly(row)) return "Agents read and write drafts."
+  return row.sending === "ready" ? `Sends through ${CARRIER[row.carrier].label}.` : SENDING_SAYS[row.sending]
+}
 
 export const PURPOSE: Record<DnsRecord["purpose"], Choice> = {
   ownership: { label: "Ownership", says: "Proves the domain is yours." },
@@ -79,6 +106,18 @@ const SENDING_EVENT = new Map([
 const isOutcome = (code: string): code is DomainOutcome => Object.hasOwn(OUTCOME, code)
 const isProvider = (code: string): code is DomainProvider => Object.hasOwn(PROVIDER, code)
 const isCarrier = (code: string): code is CarrierKind => Object.hasOwn(CARRIER, code)
+
+const SENDING_TONE = new Map<string, Tone>([
+  ["test_sent", "ok"],
+  ["test_failed", "bad"],
+  ["refused", "bad"],
+])
+
+/** How one line of a domain's recent activity reads at a glance. */
+export function checkTone(check: DomainCheck): Tone {
+  if (check.kind === "check") return isOutcome(check.outcome) ? OUTCOME[check.outcome].tone : "idle"
+  return check.kind === "sending" ? (SENDING_TONE.get(check.outcome) ?? "idle") : "idle"
+}
 
 /** One line of a domain's recent activity, from the codes kept for it. */
 export function checkLine(check: DomainCheck): string {

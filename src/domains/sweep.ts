@@ -29,7 +29,7 @@ async function tellLapse(env: Env, row: Stored, now: number, send: Transport | n
 	await send(
 		notice(owner.email, "A domain's agent inboxes are closed", [
 			`The DNS record that proves ${row.name} is yours was missing for three days, so its agent inboxes take no mail and send none.`,
-			`Put its _mailvalet TXT record back, then check the domain again: ${env.PUBLIC_URL}/panel/mailboxes`,
+			`Put its _mailvalet TXT record back, then check the domain again: ${env.PUBLIC_URL}/panel/domains/${row.id}`,
 		]),
 	);
 }

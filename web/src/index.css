@@ -154,6 +154,19 @@
       #3053b4 0 15px, transparent 15px 25px, #dc6355 25px 40px, transparent 40px 50px);
     height: 4px;
   }
+  /* A stamp's perforated edge (public/stamp.svg), inline because a mask is an image to the page's CSP. */
+  .stamp-edge {
+    --edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 114' preserveAspectRatio='none'%3E%3Cmask id='e'%3E%3Cpath fill='white' d='M0 0h100v114H0z'/%3E%3Cg stroke='black' fill='none' stroke-width='5.6' stroke-linecap='round'%3E%3Cpath d='M0 0h100M0 114h100' stroke-dasharray='0 8.333' stroke-dashoffset='4.166'/%3E%3Cpath d='M0 0v114M100 0v114' stroke-dasharray='0 8.143' stroke-dashoffset='4.071'/%3E%3C/g%3E%3C/mask%3E%3Cpath mask='url(%23e)' fill='white' d='M0 0h100v114H0z'/%3E%3C/svg%3E");
+    mask: var(--edge) center / 100% 100% no-repeat;
+  }
+  .envelope {
+    background: repeating-linear-gradient(-58deg,
+      #3053b4 0 14px, var(--card) 14px 22px, #dc6355 22px 36px, var(--card) 36px 44px);
+  }
+  .bar-waiting {
+    background: repeating-linear-gradient(-58deg,
+      var(--warning) 0 6px, color-mix(in srgb, var(--warning) 28%, transparent) 6px 10px);
+  }
   .section-title { @apply text-[1.125rem] leading-snug font-semibold tracking-tight; }
   .text-link { @apply inline-flex items-center gap-1.5 font-medium text-primary hover:underline; }
   .disclosure {

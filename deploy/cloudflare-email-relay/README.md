@@ -9,8 +9,8 @@ sending server is told: taken, turned away, or try again later.
 
 ## Set it up
 
-1. In the Mailvalet panel, open Mailboxes, Domains, then **Setup & DNS** of your domain, and choose **Your Cloudflare** as the
-   way its mail comes in. Copy the door address and the relay secret. The secret is shown once. If you lose it, make a new one
+1. In the Mailvalet panel, open Domains, then your domain. Under **Bring its mail in**, choose **Your Cloudflare** and make the
+   door and its secret. Copy the door address and the relay secret. The secret is shown once. If you lose it, make a new one
    there.
 2. Deploy this Worker on the Cloudflare account that has your domain:
 

@@ -1,4 +1,4 @@
-// Small pieces of the Agent inboxes and Domains tabs: a state at a glance, and a numbered step of a setup.
+// Small pieces of the Agent inboxes tab and the Domains pages: a state at a glance, and a line under a tab's title.
 import { cn } from "cn"
 import type { Tone } from "@/lib/domain-words"
 
@@ -17,18 +17,6 @@ export function StatePill({ tone, label, value }: { tone: Tone; label?: string; 
       {label ? <span className="text-foreground/70">{label}:</span> : null}
       {value}
     </span>
-  )
-}
-
-export function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3" aria-label={title}>
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full bg-primary text-[0.6875rem] font-bold text-primary-foreground">{n}</span>
-        {title}
-      </h3>
-      {children}
-    </section>
   )
 }
 

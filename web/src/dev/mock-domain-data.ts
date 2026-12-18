@@ -1,6 +1,6 @@
 // The made-up own domains of `bun run dev:mock` (mock-domains.ts answers for them): one ready on a relay with SMTP, one waiting on
-// Resend, one lapsed whose SMTP login was turned down, and a shared domain. Adding northwind.studio or rivers.family shows the
-// warning of mail that goes elsewhere.
+// Resend, one lapsed whose SMTP login was turned down, and a shared domain. Adding northwind.studio or rivers.family itself, rather
+// than the subdomain the Add domain page suggests, shows the warning of mail that goes elsewhere.
 import type { DnsRecord, DomainCheck, DomainRow, Domains, Hold } from "../../../src/panel/types.ts"
 import { DAY, now } from "./mock-data.ts"
 

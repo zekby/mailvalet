@@ -1,4 +1,6 @@
 // Own domains for `bun run dev:mock` (mock.ts): the domain routes of the panel API over the made-up list of mock-domain-data.ts.
+// Names are read by the Worker's own rules (src/domains/names.ts), so the Add domain page meets the refusals it would there.
+import { apexOf, domainName, underShared } from "../../../src/domains/names.ts"
 import type { DomainProviderBody, DomainRow, DomainSendingBody, DomainView, Domains, NewDomainBody } from "../../../src/panel/types.ts"
 import { DAY, now } from "./mock-data.ts"
 import { domains, LIMITS, type Mock, MX_ELSEWHERE, recordsOf, SHARED } from "./mock-domain-data.ts"
@@ -15,7 +17,7 @@ function rowOf(domain: Mock, links: InboxLinks): DomainRow {
 
 function viewOf(domain: Mock, links: InboxLinks): DomainView {
   const elsewhere = MX_ELSEWHERE[domain.name]
-  const apex = domain.name.split(".").length === 2
+  const apex = apexOf(domain.name) === domain.name
   return {
     ...rowOf(domain, links),
     records: recordsOf(domain),
@@ -57,9 +59,9 @@ export function domainAnswer(method: string, path: string, body: unknown, links:
     return json({ rows, shared: SHARED, providers: ["cloudflare", "relay", "resend", "mta"], carriers: ["cloudflare", "smtp", "resend"], provisioning: true, limits: LIMITS } satisfies Domains)
   }
   if (method === "POST" && path === "/domains") {
-    const name = (body as NewDomainBody).name.trim().toLowerCase()
-    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return refuse("bad_name", "Give a domain name, like agents.example.com.", 422)
-    if (SHARED.some((one) => name === one || name.endsWith(`.${one}`))) return refuse("shared", "That domain is one of this copy's shared domains: make inboxes on it without adding it.", 422)
+    const name = domainName((body as NewDomainBody).name)
+    if (!name) return refuse("bad_name", "Give a domain name, like agents.example.com.", 422)
+    if (underShared(SHARED, name)) return refuse("shared", "That domain is one of this copy's shared domains: make inboxes on it without adding it.", 422)
     if (domains.some((one) => one.name === name)) return refuse("yours", "You added that domain already.", 422)
     if (domains.length >= LIMITS.domains) return refuse("too_many", `One person can add ${LIMITS.domains} domains.`, 422)
     const added: Mock = { id: `dm_${crypto.randomUUID().slice(0, 8)}`, name, provider: "cloudflare", carrier: "cloudflare", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: now(), token: crypto.randomUUID().slice(0, 12), checks: [], tries: 0 }
