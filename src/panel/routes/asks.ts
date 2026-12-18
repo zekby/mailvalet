@@ -15,7 +15,10 @@ import { body, oneOf, PAGE, type PanelEnv, query, refuse, WORD } from "./http.ts
 import { namesFor } from "../queries/names.ts";
 import type { Answered, AsksPage, AskView, DraftEdited } from "../types.ts";
 
-export const ANSWER = z.object({ yes: z.boolean() });
+export const ANSWER = z.discriminatedUnion("yes", [
+	z.object({ yes: z.literal(true), revision: z.number().int().nonnegative() }),
+	z.object({ yes: z.literal(false) }),
+]);
 /** A waiting send's new subject and text, and the `revision` of the view they were written in. */
 export const DRAFT_EDIT = z.object({ revision: z.number().int().nonnegative(), subject: z.string().trim().min(1).max(SUBJECT_MAX), text: z.string().max(TEXT_MAX) });
 /** Why an edit was refused: 404 for what is gone, 409 for a send that moved on, 422 for a draft that cannot be written here. */
@@ -62,11 +65,22 @@ export const askRoutes = new Hono<PanelEnv>()
 	})
 	.post("/asks/:id", body(ANSWER), async (c) => {
 		const sent = c.req.valid("json");
+		const userId = c.get("user").id;
+		const id = c.req.param("id");
 		const now = nowSeconds();
 		// A yes while agents are paused sends nothing and the send keeps waiting; a no is always taken.
-		if (sent.yes && (await isPaused(c.env.DB, c.get("user").id))) return c.json(refuse("paused", PAUSED_YES), 409);
-		const ask = await decide(c.env.DB, c.get("user").id, c.req.param("id"), sent.yes, now);
-		if (!ask) return c.json(refuse("not_waiting", "This send no longer waits for an answer."), 409);
+		if (sent.yes && (await isPaused(c.env.DB, userId))) return c.json(refuse("paused", PAUSED_YES), 409);
+		const ask = await decide(c.env.DB, userId, id, sent.yes, now, null, sent.yes ? sent.revision : null);
+		if (!ask) {
+			if (sent.yes) {
+				const still = await c.env.DB.prepare("SELECT revision, edit_until AS editUntil FROM ask WHERE id = ?1 AND user_id = ?2 AND state = 'waiting' AND expires_at > ?3")
+					.bind(id, userId, now)
+					.first<{ revision: number; editUntil: number | null }>();
+				if (still && still.revision !== sent.revision) return c.json(refuse("stale", "The draft changed since you opened it. Read it again before sending."), 409);
+				if (still && (still.editUntil ?? 0) > now) return c.json(refuse("busy", "The draft is being changed right now. Try again in a moment."), 409);
+			}
+			return c.json(refuse("not_waiting", "This send no longer waits for an answer."), 409);
+		}
 		const answered: Answered = sent.yes ? await runAsk(c.env, ask, now) : { state: "declined", reason: null };
 		// The chat message that told this send, if any, now says how it ended.
 		await later(followAsk(c.env, ask.id, nowSeconds()));

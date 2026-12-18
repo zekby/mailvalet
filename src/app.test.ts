@@ -343,10 +343,10 @@ test("connect a mailbox, make a key agent, grant it, use it, answer its send, re
 	const [waiting] = sends.rows;
 	expect(waiting).toMatchObject({ agent: "Inbox helper", mailbox: "me@example.com", state: "waiting", mail: { to: ["ada@there.example"], subject: "Lunch" } });
 	expect(waiting?.mail?.text).toContain("Friday at noon?");
-	const yes = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true }));
+	const yes = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: waiting?.revision ?? 0 }));
 	expect(await yes.json()).toEqual({ state: "sent", reason: null });
 	expect(w.jmap.sent).toEqual([{ emailId: String(draft.draft), to: ["ada@there.example"] }]);
-	expect((await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true }))).status).toBe(409);
+	expect((await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: waiting?.revision ?? 0 }))).status).toBe(409);
 	expect((await read<AsksPage>("/asks")).rows).toEqual([]);
 	expect((await read<AsksPage>(`/asks?only=sent&agent=${made.clientId}`)).rows).toMatchObject([{ id: waiting?.id, state: "sent", agent: "Inbox helper", mail: null }]);
 
@@ -568,12 +568,12 @@ test("a yes in the panel while agents are paused sends nothing, and the send kee
 	await agent.call("send_mail", { mailbox: "me@example.com", draft: draft.draft });
 	const [waiting] = ((await (await w.ask("/api/panel/asks", { headers: { cookie } })).json()) as AsksPage).rows;
 	await w.ask("/api/panel/pause", json(cookie, "POST", { paused: true }));
-	const held = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true }));
+	const held = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: waiting?.revision ?? 0 }));
 	expect(held.status).toBe(409);
 	expect(((await held.json()) as { error: string }).error).toBe("paused");
 	expect(w.jmap.sent).toEqual([]);
 	await w.ask("/api/panel/pause", json(cookie, "POST", { paused: false }));
-	expect(await (await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true }))).json()).toEqual({ state: "sent", reason: null });
+	expect(await (await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: waiting?.revision ?? 0 }))).json()).toEqual({ state: "sent", reason: null });
 });
 
 test("the MCP endpoints turn away another site's page, another host's name, and a body past the limit only after the key held", async () => {
@@ -610,7 +610,7 @@ test("nothing this code answers is kept by a browser or a proxy", async () => {
 		["/api/panel/agents/nobody", { headers: { cookie } }],
 		["/api/panel/agents", json(cookie, "POST", { name: "Helper" })],
 		["/api/panel/managers", json(cookie, "POST", { name: "Orchestrator", may: "look", expiresAt: null })],
-		["/api/panel/asks/none", json(cookie, "POST", { yes: true })],
+		["/api/panel/asks/none", json(cookie, "POST", { yes: true, revision: 0 })],
 		["/api/panel/agents", json(cookie, "POST", { name: "" })],
 		["/api/panel/state", {}],
 		["/panel", { headers: { cookie } }],

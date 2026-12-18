@@ -95,9 +95,10 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     await wait(700)
     const ask = asks.find((one) => one.id === match![1])
     if (!ask || ask.state !== "waiting" || ask.expiresAt <= now()) return refuse("not_waiting", "This send no longer waits for an answer.", 409)
-    const { yes } = body as { yes: boolean }
-    if (paused && yes) return refuse("paused", "Resume agents to send this draft.", 409)
-    return json(decide(ask, yes))
+    const sent = body as { yes: true; revision: number } | { yes: false }
+    if (sent.yes && sent.revision !== ask.revision) return refuse("stale", "The draft changed since you opened it. Read it again before sending.", 409)
+    if (paused && sent.yes) return refuse("paused", "Resume agents to send this draft.", 409)
+    return json(decide(ask, sent.yes))
   }
   if (method === "GET" && path === "/activity") {
     const before = Number(query.get("before"))

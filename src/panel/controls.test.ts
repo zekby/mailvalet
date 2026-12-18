@@ -1,9 +1,11 @@
 // The panel's controls as the browser calls them: the browsers signed in and ending them, a mailbox's live check, and the activity
 // record as a CSV or JSON Lines file with formulas escaped and nothing of a mail in it.
 import { expect, test } from "bun:test";
-import { json, signIn, type World, world } from "../testing/app.ts";
+import { handlers as app } from "../index.ts";
+import { json, signIn, SITE, type World, world } from "../testing/app.ts";
 import { PASSWORD } from "../testing/jmap.ts";
-import type { Sessions } from "./types.ts";
+import { mcpClient } from "../testing/mcp.ts";
+import type { AsksPage, NewAgent, Sessions } from "./types.ts";
 
 const EMAIL = "sam@example.com";
 const sessionsOf = async (w: World, cookie: string) => (await (await w.ask("/api/panel/sessions", { headers: { cookie } })).json()) as Sessions;
@@ -75,4 +77,26 @@ test("the activity export holds ids, names, outcomes, times and shield counts, w
 	for (const kept of ["mail-secret-id", "a kept note", '"mails"', '"note"']) expect(lines.join("\n")).not.toContain(kept);
 	const narrowed = await (await w.ask("/api/panel/activity/export?format=csv&tool=send_mail", { headers: { cookie } })).text();
 	expect(narrowed.trim().split("\r\n")).toHaveLength(1);
+});
+
+test("approving a waiting send requires the displayed revision, so a draft edited elsewhere is not sent unseen", async () => {
+	const w = world();
+	const cookie = await signIn(w, EMAIL);
+	const { id: mailbox } = (await (await w.ask("/api/panel/mailboxes", json(cookie, "POST", { address: "me@example.com", password: PASSWORD, approved: "JMAP example.com:443" }))).json()) as { id: string };
+	const made = (await (await w.ask("/api/panel/agents", json(cookie, "POST", { name: "Helper" }))).json()) as NewAgent;
+	await w.ask(`/api/panel/agents/${made.clientId}/grants/${mailbox}`, json(cookie, "PUT", { level: "ask", rules: { days: 30 }, expiresAt: null }));
+	const agent = mcpClient(async (req) => app.fetch(new Request(`${SITE}/mcp`, { method: "POST", headers: req.headers, body: await req.text() }), w.env), { authorization: `Bearer ${made.key}` });
+	const draft = await agent.call("draft_mail", { mailbox: "me@example.com", to: ["ada@there.example"], subject: "Old", body: "First body" });
+	await agent.call("send_mail", { mailbox: "me@example.com", draft: draft.draft });
+	const [waiting] = ((await (await w.ask("/api/panel/asks", { headers: { cookie } })).json()) as AsksPage).rows;
+	expect(waiting?.revision).toBe(0);
+	const edited = await w.ask(`/api/panel/asks/${waiting?.id}/draft`, json(cookie, "PATCH", { revision: 0, subject: "New", text: "Updated body" }));
+	expect(await edited.json()).toEqual({ revision: 1 });
+	const stale = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: 0 }));
+	expect(stale.status).toBe(409);
+	expect(await stale.json()).toMatchObject({ error: "stale" });
+	expect(w.jmap.sent).toEqual([]);
+	const ok = await w.ask(`/api/panel/asks/${waiting?.id}`, json(cookie, "POST", { yes: true, revision: 1 }));
+	expect(await ok.json()).toEqual({ state: "sent", reason: null });
+	expect(w.jmap.sent).toHaveLength(1);
 });

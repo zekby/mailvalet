@@ -48,7 +48,7 @@ export function AsksList({ page, waiting, loading, refreshing, narrowed, notices
 
   function reply(ask: AskView, yes: boolean) {
     if (answer.isPending || loading || (yes && (paused || !ask.mail))) return
-    answer.mutate({ id: ask.id, yes }, {
+    answer.mutate(yes ? { id: ask.id, yes: true, revision: ask.revision } : { id: ask.id, yes: false }, {
       onSuccess: (result) => {
         if (result.state === "sent") {
           const filters = new URLSearchParams({ agent: ask.clientId, mailbox: ask.mailboxId })

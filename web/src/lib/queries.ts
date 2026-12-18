@@ -1,6 +1,6 @@
 // What the panel reads from the Worker, cached by TanStack Query. A change invalidates what it touched.
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { ActivityFilter, AgentsQuery, AnswerBody, AsksQuery, ConnectBody, GrantBody, GrantsQuery, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
+import type { ActivityFilter, AgentsQuery, AsksQuery, ConnectBody, GrantBody, GrantsQuery, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
 import { api, type NameKind, PanelError } from "./api.ts"
 import { clockZone } from "./time.ts"
 
@@ -133,10 +133,12 @@ export function useChangeGrant() {
   })
 }
 
+type AnswerInput = { id: string; yes: true; revision: number } | { id: string; yes: false }
+
 export function useAnswer() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: AnswerBody & { id: string }) => api.answer(id, body),
+    mutationFn: (sent: AnswerInput) => api.answer(sent.id, sent.yes ? { yes: true, revision: sent.revision } : { yes: false }),
     onSettled: () => Promise.all([keys.asks, keys.state, keys.activity, keys.overview, keys.agents, keys.mailboxes].map((queryKey) => client.invalidateQueries({ queryKey }))),
   })
 }
