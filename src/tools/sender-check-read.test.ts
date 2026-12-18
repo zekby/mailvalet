@@ -62,6 +62,26 @@ test("one call checks at most its budget of mails, and the next page checks the 
 	expect(ids(next)).toEqual(all.slice(CHECKS_MAX));
 });
 
+test("a search that spends its budget on mail it cannot show says so, and its next_offset reaches the match past the budget", async () => {
+	const { r, raws } = await untrusted("read", { from: SHOP_RULE });
+	const plain = Array.from({ length: CHECKS_MAX }, (_, at) => `p${String(at).padStart(2, "0")}`);
+	for (const [at, id] of plain.entries()) {
+		r.jmap.add({ id, from: SHOP, receivedAt: `2026-11-10T10:${String(59 - at).padStart(2, "0")}:00Z` });
+		raws.put(id, mail.unsigned);
+	}
+	r.jmap.add({ id: "good", from: SHOP, receivedAt: "2026-11-10T09:00:00Z" });
+	raws.put("good", mail.signed);
+	const first = await r.call("search_mail", { mailbox: r.mailbox, wait_seconds: 5 });
+	expect(ids(first)).toEqual([]);
+	expect(first).toMatchObject({ incomplete: true, note: expect.stringContaining("next_offset"), next_offset: expect.any(String) });
+	expect(raws.reads()).toBe(CHECKS_MAX);
+	const next = await r.call("search_mail", { mailbox: r.mailbox, offset: first.next_offset });
+	expect(ids(next)).toEqual(["good"]);
+	expect(next.incomplete).toBeUndefined();
+	expect(next.next_offset).toBeUndefined();
+	expect(raws.reads()).toBe(CHECKS_MAX + 1);
+});
+
 test("without a sender rule no mail is read whole and DNS is not asked", async () => {
 	const { r, raws } = await untrusted("full", { folders: ["inbox"], send: { replyOnly: true } });
 	r.jmap.add({ id: "plain", from: SHOP });

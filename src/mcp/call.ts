@@ -100,7 +100,7 @@ async function gated(env: Env, caller: Caller, now: number, tool: Tool, args: Re
 		if (!allows(held.level, held.rules, tool.need)) throw new Limit(closed(held, tool.need), where(env, "agents"), "level");
 		return { box: held, now: later };
 	};
-	return withServer(env, box, (server) => run(env, tool, args, { ...base, box, server, again }, box));
+	return withServer(env, box, (server, room) => run(env, tool, args, { ...base, box, server, again, room }, box));
 }
 
 /** Counts, gates and runs one call, and records how it ended, an unexpected failure too. */

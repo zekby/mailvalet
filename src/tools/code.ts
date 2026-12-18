@@ -103,6 +103,7 @@ export const getCode = boxTool({
 			}
 			return null;
 		};
-		return (await lookUntil(ctx, args.wait_seconds ?? 0, look, (found) => found !== null)) ?? { found: false, note: NONE };
+		// No wait past the room for a sender rule's checks: a code that comes after could not be checked.
+		return (await lookUntil(ctx, args.wait_seconds ?? 0, look, (found) => found !== null || ctx.room() < 1)) ?? { found: false, note: NONE };
 	},
 });

@@ -6,6 +6,7 @@ import type { Env } from "../core/env.ts";
 import type { Need } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import type { MailServer } from "../mail/server.ts";
+import type { Room } from "../mailboxes/open.ts";
 import { Said } from "../core/said.ts";
 import type { Tally } from "../core/shield.ts";
 
@@ -16,9 +17,10 @@ export type View = { box: GrantedMailbox; now: number };
 /**
  * A call on one granted mailbox and its mail server. `again`: the grant and the time as they are now, for a call that waited;
  * it refuses (a Limit) when the person paused the agents or the grant no longer opens the tool (src/mcp/call.ts). `shield`: what
- * the call kept from the agent, for the record only; never told in an answer.
+ * the call kept from the agent, for the record only; never told in an answer. `room`: how many more mails read with headers the
+ * call can check for a sender rule (src/mailboxes/open.ts); a mail past it is unverified, so a tool asks for no more than that.
  */
-export type BoxCtx = Ctx & { box: GrantedMailbox; server: MailServer; again: () => Promise<View>; shield: Tally };
+export type BoxCtx = Ctx & { box: GrantedMailbox; server: MailServer; again: () => Promise<View>; shield: Tally; room: Room };
 
 /** A sentence for the agent: the input does not fit, the grant does not open it, or the mail is not one it can see. */
 export class Limit extends Said {}

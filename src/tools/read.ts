@@ -13,6 +13,7 @@ const THREAD_MAX = 20;
 /** How far around the asked mail a long conversation is looked through for mail the grant shows. */
 const THREAD_LOOK = 200;
 const THREAD_CUT = `The conversation is longer than one answer: this is ${THREAD_MAX} of its mails, around the one asked for.`;
+const THREAD_UNCHECKED = "Mailvalet checks a limited number of senders in one call: the conversation may hold more mail than this. search_mail finds it.";
 
 const READ = z.strictObject({
 	mail: z.string(),
@@ -102,7 +103,7 @@ export const readMail = boxTool({
 		max_chars: z.number().int().min(1000).max(CHARS_MAX).default(CHARS_DEFAULT).describe("Shared by the mails of a conversation"),
 	},
 	output: { mails: z.array(READ), thread_cut: z.boolean().optional(), note: z.string() },
-	run: async ({ env, box, server, now, shield }, args) => {
+	run: async ({ env, box, server, now, shield, room }, args) => {
 		const mail = await server.shape();
 		const withHeaders = needsHeaders(box.rules);
 		// A mail the grant hides is counted for the record as it is left out.
@@ -140,7 +141,9 @@ export const readMail = boxTool({
 			shield.addTaken(taken, one.id);
 			return read;
 		});
-		const note = cut ? `${THREAD_CUT} ${fenceNote(fence.mark)}` : fenceNote(fence.mark);
+		// The asked mail is checked first; past the call's room the conversation's other mail is unverified and left out.
+		const unchecked = args.with_thread === true && withHeaders && room() < 1;
+		const note = [...(cut ? [THREAD_CUT] : []), ...(unchecked ? [THREAD_UNCHECKED] : []), fenceNote(fence.mark)].join(" ");
 		return new Told({ mails, ...(cut ? { thread_cut: true } : {}), note }, { mails: whole.map((one) => one.id), count: whole.length });
 	},
 });

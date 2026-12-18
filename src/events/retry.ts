@@ -1,8 +1,10 @@
 // Posts that got no yes and wait to go again (`hook_retry` in migrations/0000_init.sql). The grant may have changed since the
 // first try, so a post goes again only while its agent's grant still shows the mail it names: a pause holds it back, and a
-// grant that hides the mail, or a webhook that ended, drops it.
+// grant that hides the mail, or a webhook that ended, drops it. A mail a sender rule has Mailvalet check itself is checked only
+// within what the run can check (src/mail/sender-check.ts): a post past that waits, unchecked, for a later run.
 import type { Env } from "../core/env.ts";
-import { withServer } from "../mailboxes/open.ts";
+import type { MailServer } from "../mail/server.ts";
+import { type Room, withServer } from "../mailboxes/open.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { needsHeaders, readable } from "../tools/view.ts";
 import { eventsFor } from "./events.ts";
@@ -20,19 +22,45 @@ function mailOf(body: string): string | null {
 	return typeof mail === "string" ? mail : null;
 }
 
-/** One mailbox's waiting posts: each mail is read again, and its post goes only if the grant shows it. */
+/** The mails the posts name, each once, in the order of the posts. */
+const mailsOf = (waiting: readonly Waiting[]): string[] => [...new Set(waiting.flatMap((one) => (one.mail === null ? [] : [one.mail])))];
+
+/** A post whose mail is read with its headers, for a sender rule: the one kind that takes room to check. */
+const checked = (one: Waiting): one is Waiting & { mail: string } => one.mail !== null && needsHeaders(one.box.rules);
+
+/**
+ * One mailbox's waiting posts: each mail is read again, and its post goes only if the grant shows it. Mails for a sender rule
+ * come first in the order the posts were due, as many as the work can check; the others are read without headers.
+ */
 async function sendAgain(env: Env, waiting: Waiting[], now: number): Promise<void> {
 	const { extension } = eventsFor(env);
 	const first = waiting[0] as Waiting;
-	const named = [...new Set(waiting.flatMap((one) => (one.mail === null ? [] : [one.mail])))];
-	const withHeaders = waiting.some((one) => needsHeaders(one.box.rules));
-	const read = named.length === 0 ? null : await withServer(env, first.box, async (server) => ({ folders: (await server.shape()).folders, heads: await server.heads(named, withHeaders) }));
+	const reread = async (server: MailServer, room: Room) => {
+		const folders = (await server.shape()).folders;
+		const looked = mailsOf(waiting.filter(checked)).slice(0, room());
+		const plain = mailsOf(waiting.filter((one) => !checked(one))).filter((id) => !looked.includes(id));
+		const heads = [...(looked.length > 0 ? await server.heads(looked, true) : []), ...(plain.length > 0 ? await server.heads(plain, false) : [])];
+		return { folders, heads, looked: new Set(looked) };
+	};
+	const read = mailsOf(waiting).length === 0 ? null : await withServer(env, first.box, reread);
+	const unchecked: string[] = [];
+	const notTried: string[] = [];
 	for (const one of waiting) {
+		if (checked(one) && !read?.looked.has(one.mail)) {
+			unchecked.push(one.retry.id);
+			continue;
+		}
 		const shown = one.mail === null || read?.heads.some((head) => head.id === one.mail && readable(one.box.rules, head, read.folders, now, env.MAIL_FROM)) === true;
-		// A post that could not even be tried stays for the next run.
-		if (shown && !(await extension.redeliver(one.retry.redelivery).then(() => true, () => false))) continue;
+		if (shown && !(await extension.redeliver(one.retry.redelivery).then(() => true, () => false))) {
+			notTried.push(one.retry.id);
+			continue;
+		}
 		await dropRetry(env.DB, one.retry.id);
 	}
+	// Due again from now: behind every post due before, so a mailbox with more to check than a run leaves the others their turn.
+	await deferRetries(env.DB, unchecked, Date.now());
+	// A post that could not even be tried is put off, so it does not come first in every run and keep the others waiting.
+	await deferRetries(env.DB, notTried, Date.now() + PUT_OFF_MS);
 }
 
 /** The due posts go again. One whose webhook ended is dropped; one whose webhook is quiet is put off. */

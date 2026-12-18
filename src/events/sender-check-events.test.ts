@@ -1,5 +1,6 @@
 // New-mail events under a sender rule on a mailbox whose server's results Mailvalet does not trust: a poll or a watcher run lists
-// no more new mail than it can check (src/events/room.ts), so mail past its budget is told by a later one, never skipped.
+// no more new mail than it can check (src/events/room.ts), so mail past its budget is told by a later one, never skipped. Posts
+// that wait to go again are checked within a run's budget too (src/events/retry.ts): the rest wait for the next run.
 import { beforeAll, expect, test } from "bun:test";
 import type { Address } from "../mail/model.ts";
 import { CHECKS_MAX, WORK_LOOKUPS_MAX } from "../mail/sender-check.ts";
@@ -120,4 +121,25 @@ test("senders that cost a check more DNS stay within each run's budget, and no f
 	}
 	expect(mailsOf(r, INBOX_HOOK)).toEqual(inbox);
 	expect(mailsOf(r, BILLS_HOOK)).toEqual(bills);
+});
+
+test("posts that wait to go again are checked within a run's budget: the rest stay for the next run, never dropped", async () => {
+	const { r, raws, addShop } = await untrusted();
+	const waiting = () => (r.db.sqlite.prepare("SELECT count(*) AS n FROM hook_retry").get() as { n: number }).n;
+	await hook(r, {}, INBOX_HOOK);
+	await runs(r, raws, 0, 0);
+	const sent = addShop("a", "inbox", CHECKS_MAX + 2);
+	// No first post gets a yes: minute 1 tells CHECKS_MAX of the mails, minute 2 the rest, and each post waits to go again.
+	r.hookAnswers.status = 500;
+	await runs(r, raws, 1, 2);
+	expect(mailsOf(r, INBOX_HOOK)).toEqual(sent);
+	expect(waiting()).toBe(sent.length);
+	r.hookAnswers.status = 200;
+	r.db.sqlite.prepare("UPDATE hook_retry SET due_at = 0").run();
+	expect(await runs(r, raws, 3, 3)).toEqual([{ reads: CHECKS_MAX, asked: expect.any(Number) }]);
+	expect(mailsOf(r, INBOX_HOOK).length).toBe(sent.length + CHECKS_MAX);
+	expect(waiting()).toBe(sent.length - CHECKS_MAX);
+	expect(await runs(r, raws, 4, 4)).toEqual([{ reads: sent.length - CHECKS_MAX, asked: expect.any(Number) }]);
+	expect(mailsOf(r, INBOX_HOOK)).toEqual([...sent, ...sent].sort());
+	expect(waiting()).toBe(0);
 });
