@@ -39,12 +39,14 @@ export function useRemoveInbox() {
   return useMutation({ mutationFn: inboxApi.remove, onSuccess: () => client.invalidateQueries() })
 }
 
-/** After a change to a domain: its new view in place of the cached one (or the cached one read again), then the lists. */
+/** After a change to a domain: its new view in place of the cached one (preserving apexConflict while refetching when the answer omitted it), then the lists. */
 function useSettle() {
   const client = useQueryClient()
-  return (id: string, view?: DomainView) => {
-    if (view) client.setQueryData(domainKeys.one(id), view)
-    else void client.invalidateQueries({ queryKey: domainKeys.one(id) })
+  return (id: string, view?: DomainView, refresh = false) => {
+    if (view) {
+      client.setQueryData<DomainView>(domainKeys.one(id), (was) => (refresh && was ? { ...view, apexConflict: was.apexConflict } : view))
+    }
+    if (!view || refresh) void client.invalidateQueries({ queryKey: domainKeys.one(id) })
     return Promise.all([domainKeys.list, keys.inboxes].map((queryKey) => client.invalidateQueries({ queryKey })))
   }
 }
@@ -56,7 +58,7 @@ export function useAddDomain() {
 
 export function useVerifyDomain() {
   const settle = useSettle()
-  return useMutation({ mutationFn: domainApi.verify, onSuccess: (checked, id) => settle(id, checked.view) })
+  return useMutation({ mutationFn: domainApi.verify, onSuccess: (checked, id) => settle(id, checked.view, true) })
 }
 
 /** A relay's new secret is in this mutation's answer only: it is kept nowhere once the dialog that asked is gone. */
@@ -77,7 +79,7 @@ export function useSetSending() {
   return useMutation({
     gcTime: 0,
     mutationFn: ({ id, body }: { id: string; body: DomainSendingBody }) => domainApi.setSending(id, body),
-    onSuccess: (set, { id }) => settle(id, set.view),
+    onSuccess: (set, { id }) => settle(id, set.view, true),
   })
 }
 

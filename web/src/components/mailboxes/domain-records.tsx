@@ -1,5 +1,6 @@
 // The DNS records an own domain needs, by what each is for, each part copyable; and links to set them at the DNS host in one go.
 import { CheckIcon, CopyIcon, ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
+import { useEffect } from "react"
 import { useCopy } from "@/components/bits"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -77,8 +78,12 @@ function linkWords(link: DomainConnectLink, host: string): string {
 }
 
 /** Asked only when the person wants it: each ask reads DNS and counts against the hour's checks. */
-export function ConnectLinks({ id }: { id: string }) {
+export function ConnectLinks({ id, scope }: { id: string; scope?: string }) {
   const connect = useConnectLinks()
+  const { reset } = connect
+  useEffect(() => {
+    reset()
+  }, [id, scope, reset])
   if (!connect.data) {
     return (
       <div className="flex flex-wrap items-center gap-2">

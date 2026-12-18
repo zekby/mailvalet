@@ -20,6 +20,9 @@ type Props = { id: string; providers: DomainProvider[]; onSwitch: (id: string) =
 
 export function SetupDialog({ id, providers, onSwitch, onOpenChange }: Props) {
   const domain = useDomain(id)
+  const providerKey = domain.data
+    ? `${domain.data.id}:${domain.data.provider}:${domain.data.checks.find((one) => one.kind === "provider")?.at ?? 0}:${domain.data.checks.filter((one) => one.kind === "provider").length}`
+    : ""
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
@@ -35,14 +38,14 @@ export function SetupDialog({ id, providers, onSwitch, onOpenChange }: Props) {
           <div className="flex flex-col gap-6">
             {domain.data.apexConflict ? <ConflictAlert view={domain.data} onSwitch={onSwitch} /> : null}
             <Step n={1} title="How its mail comes in">
-              <ProviderPicker view={domain.data} providers={providers} />
+              <ProviderPicker key={domain.data.id} view={domain.data} providers={providers} />
             </Step>
             <Step n={2} title="DNS records">
               <DnsRecords records={domain.data.records} />
-              <ConnectLinks id={domain.data.id} />
+              <ConnectLinks key={providerKey} id={domain.data.id} scope={providerKey} />
             </Step>
             <Step n={3} title="Check">
-              <CheckPanel view={domain.data} />
+              <CheckPanel key={domain.data.id} view={domain.data} />
             </Step>
           </div>
         )}
