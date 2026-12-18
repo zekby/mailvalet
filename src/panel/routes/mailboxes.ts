@@ -8,6 +8,7 @@ import { sweepAgents } from "../../grants/store.ts";
 import { pathOf } from "../../mail/model.ts";
 import { MailServerError } from "../../mail/server.ts";
 import { connectMailbox } from "../../mailboxes/connect.ts";
+import { checkMailbox } from "../../mailboxes/health.ts";
 import { CONNECT_SECONDS, connectCookie, startSignIn } from "../../mailboxes/oauth/flow.ts";
 import { signInNamed } from "../../mailboxes/oauth/places.ts";
 import { forgetSignIn } from "../../mailboxes/oauth/tokens.ts";
@@ -16,12 +17,14 @@ import { mailboxOf, markMailbox, removeMailbox, withServer } from "../../mailbox
 import { body, NOT_FOUND, oneOf, PAGE, type PanelEnv, query, refuse, search, WORD, ZONE } from "./http.ts";
 import { ADDRESS_MAX, MAILBOXES_ONLY, MAILBOXES_PAGE, MAILBOXES_SORT, mailboxesPage } from "../queries/mailboxes.ts";
 import { mailboxNames } from "../queries/names.ts";
-import type { ApiError, ConnectError, MailboxesPage, MailboxShape, Named, ProviderAnswer, SignInStart } from "../types.ts";
+import type { ApiError, ConnectError, MailboxesPage, MailboxShape, MailboxTest, Named, ProviderAnswer, SignInStart } from "../types.ts";
 
 /** Mailbox connects one person may try an hour: each one signs in at a mail server with a password they typed. */
 const CONNECTS_AN_HOUR = 20;
 /** Provider look-ups one person may ask an hour: the connect dialog asks one for each domain typed. */
 const PROVIDER_LOOKUPS_AN_HOUR = 120;
+/** Live checks one person may ask an hour: each signs in at a mail server. */
+const TESTS_AN_HOUR = 30;
 const DOMAIN_MAX = 253;
 
 export const CONNECT = z.object({ address: z.email().max(ADDRESS_MAX), password: z.string().min(1).max(500), server: z.string().max(300).optional(), imap: z.string().max(260).optional(), smtp: z.string().max(260).optional(), username: z.string().max(254).optional(), approved: z.string().max(560).optional() });
@@ -84,6 +87,15 @@ export const mailboxRoutes = new Hono<PanelEnv>()
 		await sweepAgents(c.env.DB, user.id, nowSeconds());
 		await forgetSignIn(c.env, removed);
 		return c.body(null, 204);
+	})
+	.post("/mailboxes/:id/test", async (c) => {
+		const user = c.get("user");
+		const box = await mailboxOf(c.env.DB, user.id, c.req.param("id"));
+		if (!box) return c.json(NOT_FOUND, 404);
+		if (!(await mayTry(c.env.DB, `mailbox-test:${user.id}`, TESTS_AN_HOUR, nowSeconds()))) return c.json(refuse("slow_down", "Too many checks. Wait an hour and try again."), 429);
+		const checked = await checkMailbox(c.env, box);
+		if ("fault" in checked) return c.json(refuse(checked.fault, checked.said), 502);
+		return c.json(checked satisfies MailboxTest);
 	})
 	.get("/mailboxes/:id/shape", async (c) => {
 		const box = await mailboxOf(c.env.DB, c.get("user").id, c.req.param("id"));

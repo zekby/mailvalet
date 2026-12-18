@@ -1,11 +1,12 @@
-// The rows of the mailboxes list, with removing one.
-import { ActivityIcon, EllipsisIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+// The rows of the mailboxes list, with a live check, its folders and addresses, a new login, and removing one.
+import { ActivityIcon, EllipsisIcon, FolderTreeIcon, KeyRoundIcon, PlugZapIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { cn } from "cn"
 import { AgentFace, MailboxFace } from "@/components/face"
 import { Week } from "@/components/overview/overview-charts"
 import { Pager } from "@/components/list-bits"
+import { MailboxShape } from "@/components/mailboxes/mailbox-shape"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -13,6 +14,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { saidOf } from "@/lib/api"
+import { useTestMailbox } from "@/lib/controls-queries"
 import { count, many } from "@/lib/numbers"
 import { useRemoveMailbox } from "@/lib/queries"
 import type { MailboxesPage, MailboxRow } from "../../../../src/panel/types.ts"
@@ -57,7 +59,14 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
   const calls = row.calls.reduce((sum, day) => sum + day, 0)
   const activity = `/panel/activity?mailbox=${encodeURIComponent(row.id)}`
   const [open, setOpen] = useState(false)
+  const [looking, setLooking] = useState(false)
   const remove = useRemoveMailbox()
+  const test = useTestMailbox()
+  const check = () =>
+    test.mutate(row.id, {
+      onSuccess: (found) => toast.add({ type: "success", title: `${row.address} works`, description: `${many(found.folders, "folder")} and ${many(found.addresses, "sending address", "sending addresses")} found.` }),
+      onError: (error) => toast.add({ type: "error", title: `${row.address} did not answer as it should`, description: saidOf(error) }),
+    })
   return (
     <li className={cn(columns, "py-4 text-sm")}>
       <div className="flex items-center gap-3">
@@ -92,11 +101,15 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem render={<Link to={activity} />}><ActivityIcon /> View activity</DropdownMenuItem>
+            <DropdownMenuItem disabled={test.isPending} onClick={check}><PlugZapIcon /> Test connection</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setLooking(true)}><FolderTreeIcon /> Folders &amp; addresses</DropdownMenuItem>
+            <DropdownMenuItem onClick={reconnect}><KeyRoundIcon /> {row.problem ? "Reconnect" : "Update login"}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => setOpen(true)}><Trash2Icon /> Remove mailbox</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <MailboxShape id={row.id} address={row.address} open={looking} close={() => setLooking(false)} />
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

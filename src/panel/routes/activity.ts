@@ -3,16 +3,20 @@ import { Hono } from "hono";
 import * as z from "zod";
 import { ACTIVITY_PAGE, type ActivityFilter, activityOf, OUTCOMES, TOOL_MAX } from "../../mcp/activity.ts";
 import { nowSeconds } from "../../core/env.ts";
+import { mayTry } from "../../guards/attempts.ts";
 import { SHIELD_KINDS } from "../../core/shield.ts";
 import { activityCounts } from "../queries/activity.ts";
 import { callsOf, REMOVED_AGENT } from "../queries/calls.ts";
-import { field, oneOf, type PanelEnv, query, WORD, ZONE } from "./http.ts";
+import { EXPORT_FORMATS, EXPORT_ROWS_MAX, fileOf, rowOf } from "../queries/export.ts";
+import { field, oneOf, type PanelEnv, query, refuse, WORD, ZONE } from "./http.ts";
 import { namesFor } from "../queries/names.ts";
 import { countedOf, OVERVIEW_DAYS, type OverviewDays } from "../queries/overview.ts";
 import type { ActivityCounts, ActivityPage, Overview, Ranked } from "../types.ts";
 
 /** The newest calls the Overview shows. */
 const LATEST = 5;
+/** Files one person may export an hour: each reads up to EXPORT_ROWS_MAX rows. */
+const EXPORTS_AN_HOUR = 10;
 
 /** `?agent=` (a clientId), `?mailbox=` (an id), `?tool=`, `?outcome=` and `?shield=` (a kind the call met) narrow the list. */
 export const ACTIVITY_FILTER = z.object({
@@ -24,6 +28,8 @@ export const ACTIVITY_FILTER = z.object({
 });
 /** `?before=`: the `next` of the page before. */
 const BEFORE = field(z.coerce.number<number>().int().positive().nullable(), null);
+/** `?format=csv` (without it) or `jsonl`, beside the list's own filter. */
+export const EXPORT_QUERY = ACTIVITY_FILTER.extend({ format: field(z.enum(EXPORT_FORMATS), "csv") });
 const DAYS = field(z.coerce.number<OverviewDays>().pipe(z.literal(OVERVIEW_DAYS)), 30);
 
 /** The agent, mailbox, tool, outcome and shield kind a query narrows to. */
@@ -36,6 +42,14 @@ export const activityRoutes = new Hono<PanelEnv>()
 		const rows = await activityOf(c.env.DB, user.id, asked.before, chosen(asked));
 		const page: ActivityPage = { rows: await callsOf(c.env.DB, user.id, rows), next: rows.length === ACTIVITY_PAGE ? (rows.at(-1)?.id ?? null) : null };
 		return c.json(page);
+	})
+	.get("/activity/export", query(EXPORT_QUERY), async (c) => {
+		const user = c.get("user");
+		const asked = c.req.valid("query");
+		if (!(await mayTry(c.env.DB, `export:${user.id}`, EXPORTS_AN_HOUR, nowSeconds()))) return c.json(refuse("slow_down", "Too many exports. Wait an hour and try again."), 429);
+		const rows = await callsOf(c.env.DB, user.id, await activityOf(c.env.DB, user.id, null, chosen(asked), EXPORT_ROWS_MAX));
+		const file = fileOf(rows.map(rowOf), asked.format);
+		return c.body(file.body, 200, { "content-type": file.type, "content-disposition": `attachment; filename="${file.name}"`, "cache-control": "no-store" });
 	})
 	.get("/activity/counts", query(ACTIVITY_FILTER.extend({ zone: ZONE })), async (c) => {
 		const asked = c.req.valid("query");

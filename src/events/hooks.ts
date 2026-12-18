@@ -64,6 +64,36 @@ export async function liveHooks(db: D1Database, name: string, nowMs: number): Pr
 	return results;
 }
 
+/**
+ * An agent's live webhook as the panel shows it: the mailbox, the event, its times in seconds, and where its posts go as a host
+ * only. The secret its posts are signed with stays sealed.
+ */
+export type HookView = { id: string; mailboxId: string; mailbox: string; name: string; host: string; createdAt: number; expiresAt: number };
+
+const MS = 1000;
+
+/** The live webhooks one agent of the person holds, the newest first. */
+export async function hooksOfAgent(env: Env, userId: string, clientId: string, nowMs: number): Promise<HookView[]> {
+	const { results } = await env.DB.prepare(
+		`SELECT h.id, h.mailbox_id AS mailboxId, m.address AS mailbox, h.name, h.record, h.created_at AS createdAt, h.expires_at AS expiresAt
+		 FROM hook h JOIN mailbox m ON m.id = h.mailbox_id WHERE h.user_id = ?1 AND h.client_id = ?2 AND h.expires_at > ?3 ORDER BY h.created_at DESC LIMIT ${HOOKS_MAX}`,
+	)
+		.bind(userId, clientId, nowMs)
+		.all<Omit<HookView, "host"> & { record: string }>();
+	return Promise.all(
+		results.map(async ({ record, ...row }) => ({ ...row, host: URL.parse((await opened(env, { id: row.id, record })).url)?.host ?? "", createdAt: Math.floor(row.createdAt / MS), expiresAt: Math.floor(row.expiresAt / MS) })),
+	);
+}
+
+/** Ends one of the agent's webhooks at once, with every post of it that waits to go again. Whether it was there. */
+export async function revokeHook(db: D1Database, userId: string, clientId: string, id: string): Promise<boolean> {
+	const [ended] = await db.batch<{ id: string }>([
+		db.prepare("DELETE FROM hook WHERE id = ?1 AND user_id = ?2 AND client_id = ?3 RETURNING id").bind(id, userId, clientId),
+		db.prepare("DELETE FROM hook_retry WHERE json_extract(redelivery, '$.subscriptionId') = ?1 AND NOT EXISTS (SELECT 1 FROM hook WHERE id = ?1)").bind(id),
+	]);
+	return (ended?.results.length ?? 0) > 0;
+}
+
 /** Keeps a post that got no yes until its next try is due. */
 export async function keepRetry(db: D1Database, redelivery: WebhookRedelivery): Promise<void> {
 	await db.prepare("INSERT INTO hook_retry (id, due_at, redelivery) VALUES (?1, ?2, ?3)").bind(randomId(RETRY_ID_BYTES), Date.now() + redelivery.delayMs, JSON.stringify(redelivery)).run();

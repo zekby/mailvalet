@@ -1,5 +1,6 @@
 import { Clock3Icon, PaperclipIcon, RefreshCwIcon, SendIcon, TriangleAlertIcon } from "lucide-react"
 import { Link } from "react-router"
+import { EditDraft } from "@/components/approvals/edit-draft"
 import { AgentFace } from "@/components/face"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -80,6 +81,7 @@ export function WaitingAsk({ ask, paused, pending, retry, refreshing, reply }: P
           <Clock3Icon className="size-4" /> Expires {relative(ask.expiresAt)}
         </p>
         <div className="flex flex-wrap items-center gap-2.5 max-sm:w-full max-sm:*:grow max-[370px]:*:px-3">
+          <EditDraft ask={ask} disabled={pending !== undefined} />
           <Button size="lg" variant="outline" onClick={() => reply(false)} disabled={pending !== undefined}>
             {pending === false && <Spinner />} Decline
           </Button>

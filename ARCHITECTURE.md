@@ -16,30 +16,30 @@ No mail is stored: every read and write goes to the mail server in the call.
 | Path | What it does |
 |---|---|
 | `src/index.ts` | Routes: sign-in, `/consent`, `/panel`, `/api/panel`, `/api/inbound`, `/mcp`, `/mcp/manage`, `/file/:token`; `email` handler. |
-| `src/core/` | Env, `setup.ts` (503 until set up), crypto, bounds, logs, `shield.ts`, `metrics.ts`, DoH `dns.ts`. |
-| `src/auth/` | better-auth, `SIGN_IN_ALLOW` (`allow.ts`), sessions, account pause and delete, `mvk_` agent keys. |
+| `src/core/` | Env, `setup.ts`, crypto, bounds, logs, `shield.ts`, `metrics.ts`, DoH `dns.ts`. |
+| `src/auth/` | better-auth, `SIGN_IN_ALLOW` (`allow.ts`), sessions, account pause and delete, agent keys. |
 | `src/guards/` | Abuse `limits.ts`, `attempts.ts`, daily call `quota.ts`, daily `sweep.ts`. |
 | `src/mcp/` | `POST /mcp`, the server, the call gate (`call.ts`), MCP Tasks, activity. |
-| `src/tools/` | The 8 tools (`README.md`: answer names). `kit.ts` is the contract; `view.ts` checks every read against the grant. |
+| `src/tools/` | The 8 tools (`README.md`: answer names). `kit.ts` is the contract. |
 | `src/manage/` | `POST /mcp/manage`: a manager's 11 tools (`README.md`). No mail tool. |
 | `src/grants/` | Permission `rules.ts` (pure) and D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
-| `src/mail/` | Neutral `server.ts`, `model.ts`, DMARC `verified.ts`, DKIM `dkim.ts`, `send.ts`, `drafts.ts`, `sending.ts`, `slots.ts`, `files.ts`. |
+| `src/mail/` | Neutral `server.ts` and `model.ts`, DMARC `verified.ts`, DKIM `dkim.ts`, sending, drafts, day slots, file links. |
 | `src/jmap/` | Mail server over JMAP. |
 | `src/imap/` | Mail server over IMAP and SMTP, loaded when needed. Mail id: folder, UIDVALIDITY, UID (`ids.ts`). |
 | `src/mailboxes/` | Discovery, connecting, provider sign-in `oauth/`, hosts, `store.ts`, `reconnect.ts`. |
-| `src/asks/` | Sends waiting for a yes (`store.ts`, `run.ts`, `tasks.ts`). |
+| `src/asks/` | Sends waiting for a yes (`store.ts`, `run.ts`, `tasks.ts`), draft edits (`edit.ts`). |
 | `src/events/` | MCP Events: polled `received.ts`, webhooks (`hooks.ts`, `watch.ts`). |
 | `src/gate/` | Agent inboxes (`README.md`): doors in, carriers out. |
 | `src/domains/` | Own (proven in DNS) and shared inbox domains, their providers and carriers (`README.md`). |
 | `deploy/cloudflare-email-relay/` | A person's own relay Worker for a `relay` domain. |
-| `src/telegram/` | The person's Telegram chat (`README.md`). |
+| `src/telegram/`, `src/notifications/` | Telegram (`README.md`); mail and webhook notices. |
 | `src/files/` | `get_attachment` readers, loaded on use: PDF (`unpdf`), image headers, invites (`ical.js`). |
 | `src/text/` | Cleaning, the fence, sign-in codes, draft Markdown. |
 | `src/panel/` | Panel API (`api.ts`, `types.ts`), `routes/`, D1 `queries/`. The app is `web/`. |
 | `src/pages/` | Static pages (`scripts/pages.ts`), sign-in, consent, `connect.ts` (mailbox sign-in callback). |
 | `src/server/` | Bun + SQLite server for Docker/VPS (`egress.ts`: public addresses only). |
 | `migrations/` | `0000_init.sql` (better-auth part: `bun run schema:auth`), then files that only add. |
-| `src/testing/` | In-memory D1, fake JMAP, token and Resend servers, MCP client, GreenMail, files, the gate. |
+| `src/testing/` | In-memory D1, fakes (JMAP, token, Resend, files, gate), MCP client, GreenMail. |
 
 ## Who is who
 
@@ -66,7 +66,7 @@ How rules are enforced:
 
 1. `tools/list` names only tools a live grant opens.
 2. Every search carries the rules as a filter; every mail read back is checked again (`readable`, `src/tools/view.ts`).
-3. A sender rule counts only when `Authentication-Results` under the mailbox's own server name says DMARC passed (`src/mail/verified.ts`).
+3. A sender rule counts only when `Authentication-Results` of a trusted authserv-id (the login host's, or `TRUSTED_AUTHSERV_IDS` behind receivers that strip such headers) says DMARC passed (`src/mail/verified.ts`, `docs/mailbox-sign-in.md`).
 4. Sign-in codes, password resets and security alerts stay hidden unless opened (best-effort scan).
 5. `send_mail` sends only drafts the same agent wrote (`draft`), re-read and re-checked at send time, each taking a day slot (`send_slot`).
 6. Under `ask`, a send waits; a yes moves `waiting -> running` atomically, so it sends once.
@@ -96,9 +96,7 @@ Discovery probes JMAP anonymously, then SRV, MX, autoconfig and usual hostnames;
 
 A provider sign-in (`src/mailboxes/oauth/`) sends the access token only to its fixed IMAP and SMTP hosts, the refresh token and client secret only to its token address (`places.ts`); refreshes compare and swap.
 
-Sender rules need a trusted authserv-id for the login host; `TRUSTED_AUTHSERV_IDS` adds pairs, only for receivers that strip inbound headers claiming it (RFC 8601 5, `docs/mailbox-sign-in.md`).
-
-An inbox domain's relay secret only signs, its Resend key goes only to Resend's API, its SMTP password only to the exact host typed over TLS; each sealed to the domain's id.
+A domain's relay secret only signs; its Resend key and SMTP password go only to Resend and the exact host typed (TLS), sealed to its id.
 
 ## What is kept
 
@@ -108,25 +106,22 @@ An inbox domain's relay secret only signs, its Resend key goes only to Resend's 
 | `gate_delivery` | Inbox delivery claims (HMAC, state, mail id). Two days. |
 | `inbox_domain`, `domain_claim`, `domain_operation`, `inbox_binding`, `inbox_reservation` | Inbox domains with sealed provider and carrier settings, DNS proofs, checks, each inbox's domain and pause, retired shared addresses (HMAC). |
 | `grant` | Agent, mailbox, level, rules, end time, revision. |
-| `agent_key` | Key agents: key hash. |
-| `manager` | Managers: name, key hash, permissions, end time. |
-| `draft` | Which agent wrote which draft (ids only). |
-| `ask` | Waiting and answered sends (ids and state only). |
-| `send_slot` | Each send of the last day (ids and state only). |
+| `agent_key`, `manager` | Key hashes; a manager's name, permissions, end time. |
+| `draft`, `ask`, `ask_alias`, `send_slot` | Which agent wrote which draft, sends waiting or answered and their earlier draft ids, each send of the last day: ids and state only. |
 | `hook`, `watch`, `hook_retry` | Webhooks (sealed), folder cursors, retry mail ids. |
 | `activity` | Each call and event: agent, mailbox, tool, outcome, mail ids/counts, refusal words, shield counts. 30 days. |
-| `setting` | Pause switch. |
+| `setting`, `notify_setting` | Pause, notices (sealed webhook). |
 | `telegram_*` | Chat id and switches, link hash, message ids. |
 | `usage_day`, `attempt`, `call_limit` | Daily/hourly counters, per-person call overrides. |
 | `session` | Sessions. No IP address, no browser. |
 
 ## Cost guard
 
-Calls are counted per person and globally (`src/guards/quota.ts`), stopping past either limit until the next UTC day. The daily cron prunes (`src/guards/sweep.ts`) and rechecks domains; the minute cron delivers webhooks.
+Calls are counted per person and globally (`quota.ts`), stopping past either limit until the next UTC day. The daily cron prunes (`sweep.ts`) and rechecks domains.
 
 ## Deploying
 
-`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. What a copy is told about itself:
+`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. A copy is told:
 
 - `vars`: `PUBLIC_URL` (its address, never read from a request), `CONTACT_EMAIL`, `MAIL_FROM`, `SMTP_HOST`, `OPERATOR`; `PDF_TEXT=off`: PDFs as links (Workers Free); `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`, `INBOX_MX`.
 - Worker secrets: `TOKEN_KEY`, `AUTH_SECRET`, `SIGN_IN_ALLOW` (unset: nobody signs in), `SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `GATE_HOOK_KEY`, sign-in client values, and mailbox sign-in ones (`docs/mailbox-sign-in.md`).

@@ -25,6 +25,9 @@ All notable changes to Mailvalet are documented here. Upgrade a self-hosted copy
 - The Docker and VPS server reads `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`, `INBOX_MX` and `GATE_HOOK_KEY`.
 - Migration `0005_domain_carriers.sql`: `inbox_domain.carrier`, `carrier_enc`.
 - Panel: Mailboxes has three tabs that are always there, Connected, Agent inboxes and Domains (`?tab=`). Domains: add one (with a warning and a one-click subdomain when its mail already goes elsewhere), choose how its mail comes in (a relay's secret shown once, a Deploy to Cloudflare link, a Resend key), its DNS records with copy buttons and setup links, a check that says what it found, and how it sends with a test mail. Agent inboxes: pause, move to another mailbox, change who may write, on own or shared domains.
+- Panel controls: an agent's page lists its live MCP webhooks by host and ends one with its waiting posts. Settings lists the browsers signed in and signs out one or all others. Activity exports the filtered record as CSV (formulas escaped) or JSON Lines, ids, names and counts only. A mailbox's menu checks its login now and shows its folders and addresses. A waiting send's subject and text can be changed before the yes: a new draft with the same people, thread and files takes its place, and a draft shown in Telegram is put away.
+- Notices: Settings turns each notice mail (waiting sends, a mailbox to connect again, a lapsed domain) on or off, and adds an HTTPS webhook signed as Standard Webhooks (secret shown once, sealed with its address) that is told event kinds and ids only.
+- Migration `0006_panel_controls.sql`: `notify_setting`; `ask.revision`, `edit_lock`, `edit_until`; `ask_alias`; `telegram_message.shown_revision`.
 
 ## 0.1.0
 

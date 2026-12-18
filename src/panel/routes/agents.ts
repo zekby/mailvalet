@@ -6,6 +6,7 @@ import { agentKindOf, createKeyAgent, KEY_AGENTS_MAX, NAME_MAX, renameKeyAgent, 
 import { isRecent, recent, SIGN_IN_AGAIN } from "../../auth/session.ts";
 import { nowSeconds } from "../../core/env.ts";
 import { count } from "../../core/metrics.ts";
+import { hooksOfAgent, revokeHook } from "../../events/hooks.ts";
 import { LEVELS, RULES } from "../../grants/rules.ts";
 import { changeGrant, removeAgent } from "../../grants/store.ts";
 import { mailboxOf } from "../../mailboxes/store.ts";
@@ -15,7 +16,7 @@ import { callsOf } from "../queries/calls.ts";
 import { body, NOT_FOUND, oneOf, PAGE, type PanelEnv, query, refuse, search, WORD, ZONE } from "./http.ts";
 import { ADDRESS_MAX, viewOf } from "../queries/mailboxes.ts";
 import { agentNames } from "../queries/names.ts";
-import type { AgentPage, AgentsPage, GrantPage, GrantsPage, Named, NewAgent } from "../types.ts";
+import type { AgentHooks, AgentPage, AgentsPage, GrantPage, GrantsPage, Named, NewAgent } from "../types.ts";
 
 /** The newest calls an agent's page shows. */
 const LATEST = 5;
@@ -63,6 +64,14 @@ export const agentRoutes = new Hono<PanelEnv>()
 	})
 	.delete("/agents/:clientId", async (c) => {
 		await removeAgent(c.env.DB, c.get("user").id, c.req.param("clientId"));
+		return c.body(null, 204);
+	})
+	.get("/agents/:clientId/webhooks", async (c) => {
+		const rows = await hooksOfAgent(c.env, c.get("user").id, c.req.param("clientId"), Date.now());
+		return c.json({ rows } satisfies AgentHooks);
+	})
+	.delete("/agents/:clientId/webhooks/:id", async (c) => {
+		if (!(await revokeHook(c.env.DB, c.get("user").id, c.req.param("clientId"), c.req.param("id")))) return c.json(NOT_FOUND, 404);
 		return c.body(null, 204);
 	})
 	.get("/agents/:clientId/grants", query(GRANTS_QUERY), async (c) => {

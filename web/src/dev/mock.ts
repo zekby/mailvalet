@@ -9,6 +9,7 @@ import { ACTIVITY_DAYS } from "../../../src/mcp/activity.ts"
 import type { GrantBody, ManagerRow, Managers, NewManagerBody, PanelState, Provider } from "../../../src/panel/types.ts"
 import { agents, asks, now } from "./mock-data.ts"
 import { decide, today } from "./mock-activity.ts"
+import { controlsAnswer } from "./mock-controls.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
 import { domainAnswer } from "./mock-domains.ts"
 import { dropInboxesOn, inboxAnswer, inboxesOn } from "./mock-inboxes.ts"
@@ -82,6 +83,7 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   if (method === "GET" && path === "/state") return json(state())
   if (method === "GET" && (match = path.match(/^\/names\/(agents|mailboxes)$/))) return json(names(match[1]!, query))
   const listed =
+    controlsAnswer(method, path, query, body) ??
     mailboxAnswer(method, path, query, body) ??
     inboxAnswer(method, path, body) ??
     domainAnswer(method, path, body, { countOn: inboxesOn, dropOn: dropInboxesOn }) ??
@@ -93,9 +95,10 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     await wait(700)
     const ask = asks.find((one) => one.id === match![1])
     if (!ask || ask.state !== "waiting" || ask.expiresAt <= now()) return refuse("not_waiting", "This send no longer waits for an answer.", 409)
-    const { yes } = body as { yes: boolean }
-    if (paused && yes) return refuse("paused", "Resume agents to send this draft.", 409)
-    return json(decide(ask, yes))
+    const sent = body as { yes: true; revision: number } | { yes: false }
+    if (sent.yes && sent.revision !== ask.revision) return refuse("stale", "The draft changed since you opened it. Read it again before sending.", 409)
+    if (paused && sent.yes) return refuse("paused", "Resume agents to send this draft.", 409)
+    return json(decide(ask, sent.yes))
   }
   if (method === "GET" && path === "/activity") {
     const before = Number(query.get("before"))

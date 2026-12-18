@@ -24,10 +24,12 @@ export type Ask = {
 	expiresAt: number;
 	/** When the agent took the ask back; null when it did not. */
 	withdrawnAt: number | null;
+	/** Grows with each change the person makes to the draft (src/asks/edit.ts). */
+	revision: number;
 };
 
 /** An Ask's columns. */
-export const ASK_COLUMNS = "id, user_id AS userId, client_id AS clientId, mailbox_id AS mailboxId, email_id AS emailId, state, reason, created_at AS createdAt, decided_at AS decidedAt, expires_at AS expiresAt, withdrawn_at AS withdrawnAt";
+export const ASK_COLUMNS = "id, user_id AS userId, client_id AS clientId, mailbox_id AS mailboxId, email_id AS emailId, state, reason, created_at AS createdAt, decided_at AS decidedAt, expires_at AS expiresAt, withdrawn_at AS withdrawnAt, revision";
 
 export const EXPIRED = `Nobody answered in ${ASK_DAYS} days.`;
 export const STUCK = "Sending did not finish. Look in the mailbox's Sent folder before sending it again.";
@@ -57,8 +59,12 @@ export async function holdSend(db: D1Database, ask: NewAsk, now: number): Promis
 	return { ask: kept, made: made !== null };
 }
 
+/** Asks of a mailbox (?1) whose draft is the id ?2 now or was before the person changed it (`ask_alias`). */
+const OF_DRAFT = "mailbox_id = ?1 AND (email_id = ?2 OR id = (SELECT ask_id FROM ask_alias WHERE mailbox_id = ?1 AND email_id = ?2))";
+
+/** The ask of a draft, by its id now or by any id it had before the person changed it. */
 export async function askOfDraft(db: D1Database, mailboxId: string, emailId: string, clientId: string): Promise<Ask | null> {
-	return db.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE mailbox_id = ?1 AND email_id = ?2 AND client_id = ?3`).bind(mailboxId, emailId, clientId).first<Ask>();
+	return db.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE ${OF_DRAFT} AND client_id = ?3`).bind(mailboxId, emailId, clientId).first<Ask>();
 }
 
 /** One ask of one agent, by its id. */
@@ -92,12 +98,13 @@ export async function waitingCount(db: D1Database, userId: string, now: number):
 
 /**
  * The person's answer. A yes moves the ask to `running` and returns it to the one caller that may now send; null when it no longer
- * waits. `reason`: why, when the no is not the person's own.
+ * waits, or, for a yes, while its draft is being changed (src/asks/edit.ts). `reason`: why, when the no is not the person's own.
+ * `revision`: the draft the person saw, when the answer holds only while the send is still at it.
  */
-export async function decide(db: D1Database, userId: string, id: string, yes: boolean, now: number, reason: string | null = null): Promise<Ask | null> {
+export async function decide(db: D1Database, userId: string, id: string, yes: boolean, now: number, reason: string | null = null, revision: number | null = null): Promise<Ask | null> {
 	return db
-		.prepare(`UPDATE ask SET state = ?3, decided_at = ?4, reason = ?5 WHERE id = ?1 AND user_id = ?2 AND state = 'waiting' AND expires_at > ?4 RETURNING ${ASK_COLUMNS}`)
-		.bind(id, userId, yes ? "running" : "declined", now, reason)
+		.prepare(`UPDATE ask SET state = ?3, decided_at = ?4, reason = ?5 WHERE id = ?1 AND user_id = ?2 AND state = 'waiting' AND expires_at > ?4 AND (?3 = 'declined' OR coalesce(edit_until, 0) <= ?4) AND (?6 IS NULL OR revision = ?6) RETURNING ${ASK_COLUMNS}`)
+		.bind(id, userId, yes ? "running" : "declined", now, reason, revision)
 		.first<Ask>();
 }
 
@@ -105,7 +112,7 @@ export async function finish(db: D1Database, id: string, state: "sent" | "failed
 	await db.prepare("UPDATE ask SET state = ?2, reason = ?3 WHERE id = ?1 AND state = 'running'").bind(id, state, reason).run();
 }
 
-/** Takes back the waiting ask of a draft that is being replaced or was sent another way. */
+/** Takes back the waiting ask of a draft that is being replaced or was sent another way, by any id the draft had. */
 export async function dropWaiting(db: D1Database, mailboxId: string, emailId: string): Promise<void> {
-	await db.prepare("DELETE FROM ask WHERE mailbox_id = ?1 AND email_id = ?2 AND state = 'waiting'").bind(mailboxId, emailId).run();
+	await db.prepare(`DELETE FROM ask WHERE ${OF_DRAFT} AND state = 'waiting'`).bind(mailboxId, emailId).run();
 }

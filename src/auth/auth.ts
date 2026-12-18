@@ -110,6 +110,8 @@ const authOptions = (env: Env, send: Transport | null = mailOn(env) ? smtp(env) 
 	advanced: { database: { validateSchema: false } },
 	// The JWT plugin's own /token would hand a session JWT that could pass as an access token.
 	disabledPaths: ["/token", ...CODE_PATHS, ...PROVIDER_PATHS, ...UNUSED_PATHS],
+	// How recent a sign-in must be is ours to say (`recent`, src/auth/session.ts): the panel lists a browser's sessions at any age.
+	session: { freshAge: 0 },
 	// A failed provider sign-in lands on our page, which says so.
 	onAPIError: { errorURL: "/sign-in" },
 	socialProviders: socialProvidersOf(env),

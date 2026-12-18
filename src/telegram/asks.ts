@@ -1,6 +1,7 @@
 // Sends waiting for the person's yes, in their chat. A message names the agent and the mailbox only. With Approve on, Show draft
 // reads the draft from the mail server and puts it in the message; only then does a yes count, from that very message, for
-// SHOWN_MINUTES. The yes is the panel's: `decide` moves the ask `waiting -> running` once, then runAsk sends.
+// SHOWN_MINUTES, and only while the send is at the `revision` shown. The yes is the panel's: `decide` moves the ask
+// `waiting -> running` once, then runAsk sends.
 import { isPaused } from "../auth/account.ts";
 import { draftsBy } from "../asks/drafts.ts";
 import { runAsk } from "../asks/run.ts";
@@ -10,7 +11,7 @@ import { mayTry } from "../guards/attempts.ts";
 import { telegramOn } from "./bot.ts";
 import { SAY } from "./copy.ts";
 import { approvalsOf, factsOf, SHOWN_MINUTES } from "./facts.ts";
-import { endedOf, followAsk } from "./follow.ts";
+import { endedOf, followAsk, hideChanged } from "./follow.ts";
 import { askButtons, askSummary, draftView, endedView, shownButtons, tooLongButtons, tooLongView } from "./format.ts";
 import { type Chat, chatOfUser } from "./link.ts";
 import { editIn, sendTo, type Told } from "./send.ts";
@@ -23,6 +24,7 @@ const waitingAsk = (db: D1Database, userId: string, askId: string, now: number):
 	db.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE id = ?1 AND user_id = ?2 AND state = 'waiting' AND expires_at > ?3`).bind(askId, userId, now).first<Ask>();
 
 type Prior = { chatId: number; messageId: number; shownAt: number | null };
+const UNSHOWN = "UPDATE telegram_message SET shown_at = NULL, shown_revision = NULL WHERE ask_id = ?1 AND message_id = ?2";
 
 /** Posts the send's message and keeps which message it is, so it can follow the answer; a message posted before stops counting. */
 export async function postAsk(env: Env, chat: Chat, ask: Ask, now: number): Promise<Told> {
@@ -32,13 +34,13 @@ export async function postAsk(env: Env, chat: Chat, ask: Ask, now: number): Prom
 		const cleared = await editIn(env, prior.chatId, prior.messageId, askSummary(facts, now));
 		if (cleared === "failed") return { state: "failed" };
 		if (cleared === "gone") return { state: "gone" };
-		await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1 AND message_id = ?2").bind(ask.id, prior.messageId).run();
+		await env.DB.prepare(UNSHOWN).bind(ask.id, prior.messageId).run();
 	}
 	const told = await sendTo(env, chat.chatId, askSummary(facts, now), askButtons(ask.id, chat.approve, approvalsOf(env)));
 	if (told.state === "delivered") {
 		await env.DB.prepare(
 			`INSERT INTO telegram_message (ask_id, user_id, chat_id, message_id) VALUES (?1, ?2, ?3, ?4)
-			ON CONFLICT (ask_id) DO UPDATE SET chat_id = excluded.chat_id, message_id = excluded.message_id, shown_at = NULL`,
+			ON CONFLICT (ask_id) DO UPDATE SET chat_id = excluded.chat_id, message_id = excluded.message_id, shown_at = NULL, shown_revision = NULL`,
 		)
 			.bind(ask.id, ask.userId, chat.chatId, told.messageId)
 			.run();
@@ -56,11 +58,18 @@ export async function tellAsk(env: Env, ask: Ask, now: number): Promise<boolean>
 	return (await sendTo(env, chat.chatId, SAY.moreAsks)).state === "delivered";
 }
 
-type Kept = { shownAt: number | null };
+type Kept = { shownAt: number | null; shownRevision: number | null };
 
 /** The kept message of a send, when it is this one in this chat: a press on any other message is out of date. */
 const keptAs = (db: D1Database, askId: string, chatId: number, messageId: number): Promise<Kept | null> =>
-	db.prepare("SELECT shown_at AS shownAt FROM telegram_message WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3").bind(askId, chatId, messageId).first<Kept>();
+	db.prepare("SELECT shown_at AS shownAt, shown_revision AS shownRevision FROM telegram_message WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3").bind(askId, chatId, messageId).first<Kept>();
+
+/** Marks the draft of `revision` shown, only while the send waits at it and no edit holds it (src/asks/edit.ts). */
+const SHOWN =
+	"UPDATE telegram_message SET shown_at = ?4, shown_revision = ?5 WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3 AND EXISTS (SELECT 1 FROM ask WHERE id = ?1 AND state = 'waiting' AND expires_at > ?4 AND revision = ?5 AND coalesce(edit_until, 0) <= ?4)";
+/** A draft that could not be put away: shown at no revision, so no yes counts and the minute cron hides it. */
+const LEFT_SHOWN =
+	"INSERT INTO telegram_message (ask_id, user_id, chat_id, message_id, shown_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (ask_id) DO UPDATE SET shown_at = excluded.shown_at, shown_revision = NULL WHERE chat_id = excluded.chat_id AND message_id = excluded.message_id";
 
 /** Show draft: puts the draft as the mail server holds it now in the message. What the press is answered with. */
 export async function showDraft(env: Env, chat: Chat, askId: string, messageId: number, now: number): Promise<string | undefined> {
@@ -86,16 +95,16 @@ export async function showDraft(env: Env, chat: Chat, askId: string, messageId: 
 	}
 	// Marked shown only once the person can read it: a press of Send it before that finds nothing shown.
 	if ((await editIn(env, chat.chatId, messageId, view, shownButtons(ask.id))) !== "edited") return SAY.unreadable;
-	const { meta } = await env.DB.prepare("UPDATE telegram_message SET shown_at = ?4 WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3").bind(askId, chat.chatId, messageId, now).run();
+	const { meta } = await env.DB.prepare(SHOWN).bind(askId, chat.chatId, messageId, now, ask.revision).run();
 	if (meta.changes > 0) return undefined;
-	// If the ask settled or the tracked message changed mid-edit, redact the draft at once.
+	// The ask settled, its draft changed or the kept message changed mid-edit: the draft goes at once.
 	const latest = await env.DB.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE id = ?1 AND user_id = ?2`).bind(askId, chat.userId).first<Ask>();
 	const ended = endedOf(latest, now);
-	const cleared = await editIn(env, chat.chatId, messageId, ended ? endedView(ended.word, latest ? facts : null, ended.reason) : askSummary(facts, now));
-	if (cleared === "failed") {
-		await env.DB.prepare("INSERT OR IGNORE INTO telegram_message (ask_id, user_id, chat_id, message_id, shown_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(askId, chat.userId, chat.chatId, messageId, now).run();
-	}
-	return ended ? SAY.gone : SAY.notNewest;
+	const current = !ended && (await keptAs(env.DB, askId, chat.chatId, messageId)) !== null;
+	const back = ended ? endedView(ended.word, latest ? facts : null, ended.reason) : askSummary(facts, now);
+	const cleared = await editIn(env, chat.chatId, messageId, back, current ? askButtons(askId, chat.approve, approvalsOf(env)) : undefined);
+	if (cleared === "failed") await env.DB.prepare(LEFT_SHOWN).bind(askId, chat.userId, chat.chatId, messageId, now).run();
+	return ended ? SAY.gone : current ? SAY.changed : SAY.notNewest;
 }
 
 /** Hide: the message goes back to the send without its draft. */
@@ -108,7 +117,7 @@ export async function hideDraft(env: Env, chat: Chat, askId: string, messageId: 
 	}
 	const edited = await editIn(env, chat.chatId, messageId, askSummary(await factsOf(env.DB, ask), now), askButtons(ask.id, chat.approve, approvalsOf(env)));
 	if (edited === "failed") return SAY.hideFailed;
-	await env.DB.prepare("UPDATE telegram_message SET shown_at = NULL WHERE ask_id = ?1 AND message_id = ?2").bind(askId, messageId).run();
+	await env.DB.prepare(UNSHOWN).bind(askId, messageId).run();
 	return undefined;
 }
 
@@ -120,8 +129,9 @@ export async function declineFromChat(env: Env, chat: Chat, askId: string, now: 
 }
 
 /**
- * Send it. Counts only with Approve on, from the kept message of the send, shown no more than SHOWN_MINUTES ago, and while agents
- * are not paused; a press that fails any of these changes nothing. `answer` answers the press, once, before the mail goes.
+ * Send it. Counts only with Approve on, from the kept message of the send, shown no more than SHOWN_MINUTES ago, while agents are
+ * not paused, and for the revision shown; a press that fails any of these sends nothing. `answer` answers the press, once, before
+ * the mail goes.
  */
 export async function yesFromChat(env: Env, chat: Chat, askId: string, messageId: number, now: number, answer: (text: string) => Promise<unknown>): Promise<void> {
 	const kept = await keptAs(env.DB, askId, chat.chatId, messageId);
@@ -136,14 +146,18 @@ export async function yesFromChat(env: Env, chat: Chat, askId: string, messageId
 					: (await isPaused(env.DB, chat.userId))
 						? SAY.pausedYes
 						: null;
-	if (refusal) {
-		await answer(refusal);
+	const shown = kept?.shownRevision ?? null;
+	if (refusal || shown === null) {
+		await answer(refusal ?? SAY.showFirst);
 		return;
 	}
-	const ask = await decide(env.DB, chat.userId, askId, true, now);
+	const ask = await decide(env.DB, chat.userId, askId, true, now, null, shown);
 	if (!ask) {
-		await answer(SAY.gone).catch(() => {});
-		await followAsk(env, askId, now);
+		const still = await waitingAsk(env.DB, chat.userId, askId, now);
+		// Changed in the panel since it was shown: the new draft is shown first.
+		const changed = still !== null && still.revision !== shown;
+		await answer(changed ? SAY.showFirst : SAY.gone).catch(() => {});
+		await (changed ? hideChanged(env, askId, now) : followAsk(env, askId, now));
 		return;
 	}
 	await answer(SAY.sending).catch(() => {});

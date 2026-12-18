@@ -53,6 +53,9 @@ function renderedOf(mail: MailFull, taken?: Taken): { text: string; truncated: b
 /** The mail's text: its plain part, or its HTML part made plain, with what the sender hid left out. */
 export const bodyOf = (mail: MailFull, taken?: Taken): string => renderedOf(mail, taken).text;
 
+/** Whether the mail's text is longer than the server gave, so what was read is not all of it. */
+export const bodyCut = (mail: MailFull): boolean => renderedOf(mail).truncated;
+
 /** One mail for the agent: at most `chars` of its body from `offset`, and where the rest starts. `folder`: the one the grant shows it in. */
 function shown(mail: MailFull, folder: string | null, fence: Fence, offset: number, chars: number, taken: Taken): z.infer<typeof READ> {
 	const { text: body, truncated } = renderedOf(mail, taken);
