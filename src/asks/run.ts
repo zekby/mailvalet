@@ -8,7 +8,7 @@ import { blocked, type ShieldKind } from "../core/shield.ts";
 import { allows, daySpent, sendRefusal, sendsADay } from "../grants/rules.ts";
 import { grantedMailboxes } from "../grants/store.ts";
 import { MailServerError } from "../mail/server.ts";
-import { markMailbox, withServer } from "../mailboxes/store.ts";
+import { markMailbox, withServer } from "../mailboxes/open.ts";
 import { answeredOf, NO_SENDER, sendableOf, sendNow, someRefused } from "../mail/sending.ts";
 import { CHANGED, keepSlot, settleSlot, slotsLastDay, takeSlot, turnedDown, UNSURE } from "../mail/slots.ts";
 import { type Ask, finish } from "./store.ts";

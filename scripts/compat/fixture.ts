@@ -35,12 +35,12 @@ function quoted(text: string): string {
 	return strings.join(" ");
 }
 
-/** A fresh key, the mail signed with it, and the shop's key, DMARC policy and address in DNS. */
-export async function fixture(): Promise<Fixture> {
+/** A fresh key, the mail signed with it at `signTime`, and the shop's key, DMARC policy and address in DNS. */
+export async function fixture(signTime: Date = NOW): Promise<Fixture> {
 	const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const signingKey = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 	const { signatures } = await dkimSign(MESSAGE, {
-		signTime: NOW,
+		signTime,
 		signatureData: [{ signingDomain: SIGNER, selector: SELECTOR, privateKey: signingKey }],
 	});
 	const signed = signatures + MESSAGE;

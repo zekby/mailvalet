@@ -8,7 +8,7 @@ import { allows, type Need } from "../grants/rules.ts";
 import { boxNamed, type GrantedMailbox, grantedMailboxes } from "../grants/store.ts";
 import { MailServerError } from "../mail/server.ts";
 import { needsReconnect } from "../mailboxes/reconnect.ts";
-import { withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { countCall } from "../guards/quota.ts";
 import { type BoxCtx, type Caller, Limit, type Media, Told, type Tool, where } from "../tools/kit.ts";
 import { RECONNECT } from "../tools/mailboxes.ts";

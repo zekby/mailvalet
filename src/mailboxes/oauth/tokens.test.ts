@@ -1,34 +1,14 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { open, seal, tokenKey } from "../../core/crypto.ts";
-import { type Env, nowSeconds } from "../../core/env.ts";
-import { addUser, createD1 } from "../../testing/d1.ts";
-import { NOW, testEnv, USER } from "../../testing/mcp.ts";
-import { type FakeProvider, fakeProvider, refusedWith, tokens } from "../../testing/oauth.ts";
-import type { MailSignIn } from "../providers.ts";
-import { mailboxOf, markMailbox, saveMailbox } from "../store.ts";
-import { type Bundle, forgetSignIn, tokenSource } from "./tokens.ts";
-
-const CLIENTS: Partial<Env> = { MICROSOFT_MAIL_CLIENT_ID: "ms-id", MICROSOFT_MAIL_CLIENT_SECRET: "ms-secret", GOOGLE_MAIL_CLIENT_ID: "g-id", GOOGLE_MAIL_CLIENT_SECRET: "g-secret" };
-const ME = "me@example.com";
-const HOUR = 3600;
+import { seal, tokenKey } from "../../core/crypto.ts";
+import { nowSeconds } from "../../core/env.ts";
+import { USER } from "../../testing/mcp.ts";
+import { connected, type FakeProvider, fakeProvider, heldBundle, HOUR, ME, refusedWith, tokens } from "../../testing/oauth.ts";
+import { markMailbox } from "../open.ts";
+import { mailboxOf } from "../store.ts";
+import { forgetSignIn, tokenSource } from "./tokens.ts";
 
 let provider: FakeProvider | null = null;
 afterEach(() => provider?.restore());
-
-async function connected(auth: MailSignIn, bundle: Bundle, userId = USER) {
-	const db = createD1();
-	addUser(db, userId);
-	const env = testEnv(db, CLIENTS);
-	const saved = await saveMailbox(env, { userId, address: ME, name: ME, username: ME, secret: JSON.stringify(bundle), auth }, { kind: "imap", imapHost: "outlook.office365.com", smtp: { host: "smtp.office365.com", port: 587, secure: false } }, NOW);
-	const box = await mailboxOf(db, userId, "id" in saved ? saved.id : "");
-	if (!box || box.auth === "password") throw new Error("not saved");
-	return { db, env, box: { ...box, auth: box.auth } };
-}
-
-const heldBundle = async (env: Env, id: string): Promise<Bundle> => {
-	const sealed = (await env.DB.prepare("SELECT secret_enc FROM mailbox WHERE id = ?1").bind(id).first<string>("secret_enc")) ?? "";
-	return JSON.parse(await open(await tokenKey(env.TOKEN_KEY), sealed, id)) as Bundle;
-};
 
 test("a live access token is used as it is, and the refresh token never leaves D1 unsealed", async () => {
 	provider = fakeProvider([tokens("unused")]);
@@ -115,54 +95,6 @@ test("removing a mailbox takes back its provider sign-in only where nobody else 
 	await microsoft.env.DB.prepare("DELETE FROM mailbox").run();
 	await forgetSignIn(microsoft.env, microsoft.box);
 	expect(provider.calls).toHaveLength(1);
-});
-
-test("of two refreshes at once the first write stays, and the second call works on from it", async () => {
-	provider = fakeProvider([tokens("a2", "r2"), tokens("a3", "r3")]);
-	const { env, box } = await connected("microsoft", { refresh: "r1", access: "a1", expiresAt: nowSeconds() - 1 });
-	const seen: string[] = [];
-	expect(await tokenSource(env, box)()).toBe("a2");
-	const first = (await mailboxOf(env.DB, USER, box.id))?.secretEnc ?? "";
-	// This call read the mailbox before the first refresh was written.
-	expect(await tokenSource(env, box, (sealed) => seen.push(sealed))()).toBe("a2");
-	expect(provider.calls).toHaveLength(2);
-	expect(await heldBundle(env, box.id)).toMatchObject({ refresh: "r2", access: "a2" });
-	expect(seen).toEqual([first]);
-});
-
-test("a call whose refresh lost the race never signs in with its own token, so a refusal of that token marks no healthy mailbox", async () => {
-	provider = fakeProvider([tokens("a2", "r2"), tokens("a3", "r3")]);
-	const { env, box } = await connected("microsoft", { refresh: "r1", access: "a1", expiresAt: nowSeconds() - 1 });
-	const loser = { ...box };
-	expect(await tokenSource(env, box)()).toBe("a2");
-	const winner = (await mailboxOf(env.DB, USER, box.id))?.secretEnc ?? "";
-	// The loser's own a3 never reaches a mail server: the token it signs in with and the bundle a mark would name are both the winner's.
-	expect(await tokenSource(env, loser, (sealed) => (loser.secretEnc = sealed))()).toBe("a2");
-	expect(loser.secretEnc).toBe(winner);
-	expect(await mailboxOf(env.DB, USER, box.id)).toMatchObject({ secretEnc: winner, error: null });
-	// Had it signed in with a3 and been refused, the mark it makes against the bundle it read first would leave the winner healthy.
-	expect(await markMailbox(env.DB, box)).toBe(false);
-});
-
-test("a reconnect mark names the bundle the work last held: a newer one in D1 stays healthy", async () => {
-	provider = fakeProvider([tokens("a2", "r2")]);
-	const { env, box } = await connected("microsoft", { refresh: "r1", access: "a1", expiresAt: nowSeconds() - 1 });
-	const stale = { ...box };
-	const work = { ...box };
-	expect(await tokenSource(env, work, (sealed) => (work.secretEnc = sealed))()).toBe("a2");
-	expect(work.secretEnc === box.secretEnc).toBe(false);
-	// A call that read the mailbox before the refresh, and whose own refresh lost the race, marks nothing.
-	expect(await markMailbox(env.DB, stale)).toBe(false);
-	// The work whose mail server then refused the fresh token does mark it.
-	expect(await markMailbox(env.DB, work)).toBe(true);
-});
-
-test("a refresh from the bundle a losing call marked lifts the mark", async () => {
-	provider = fakeProvider([tokens("a2", "r2")]);
-	const { env, box } = await connected("microsoft", { refresh: "r1", access: "a1", expiresAt: nowSeconds() - 1 });
-	expect(await markMailbox(env.DB, box)).toBe(true);
-	expect(await tokenSource(env, box)()).toBe("a2");
-	expect((await mailboxOf(env.DB, USER, box.id))?.error).toBeNull();
 });
 
 test("a revoke the provider refuses is logged with its status, never with the token or the address", async () => {

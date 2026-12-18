@@ -8,8 +8,8 @@ import type { Env } from "../core/env.ts";
 import { MailServerError } from "./server.ts";
 import { isPaused } from "../auth/account.ts";
 import { allows } from "../grants/rules.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { type GrantedMailbox, grantedMailboxes } from "../grants/store.ts";
-import { withServer } from "../mailboxes/store.ts";
 import { needsHeaders, readable } from "../tools/view.ts";
 
 export const LINK_MINUTES = 10;

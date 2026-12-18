@@ -2,8 +2,8 @@
 // first try, so a post goes again only while its agent's grant still shows the mail it names: a pause holds it back, and a
 // grant that hides the mail, or a webhook that ended, drops it.
 import type { Env } from "../core/env.ts";
+import { withServer } from "../mailboxes/open.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
-import { withServer } from "../mailboxes/store.ts";
 import { needsHeaders, readable } from "../tools/view.ts";
 import { eventsFor } from "./events.ts";
 import { failed, type Held } from "./held.ts";

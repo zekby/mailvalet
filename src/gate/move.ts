@@ -4,7 +4,8 @@
 // revision). Mail already written stays in the old folder: it is the person's.
 import type { Env } from "../core/env.ts";
 import { MailServerError } from "../mail/server.ts";
-import { type Mailbox, mailboxColumns, withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
+import { type Mailbox, mailboxColumns } from "../mailboxes/store.ts";
 import { folderNameOf } from "./address.ts";
 
 const MOVED = "The agent inbox moved to another mailbox, so this draft is no longer sent from it.";

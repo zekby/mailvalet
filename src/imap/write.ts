@@ -108,7 +108,9 @@ export async function organize(session: Session, mails: readonly MailHead[], mar
 	return { failed, renamed };
 }
 
-/** A whole mail as the server keeps it; null when it has none by that id. */
+const tooLarge = (): MailServerError => new MailServerError("method", "The mail is larger than Mailvalet reads.", "tooLarge");
+
+/** A whole mail as the server keeps it; null when it has none by that id. Never more than `max` bytes are held. */
 export async function raw(session: Session, id: string, max: number): Promise<Uint8Array | null> {
 	const ref = refOf(id, await session.keys());
 	if (!ref) return null;
@@ -116,8 +118,10 @@ export async function raw(session: Session, id: string, max: number): Promise<Ui
 		if (live([ref], box).length === 0) return null;
 		const sized = await client.fetchOne(String(ref.uid), { uid: true, size: true }, { uid: true });
 		if (!sized) return null;
-		if ((sized.size ?? 0) > max) throw new MailServerError("method", "The mail is larger than Mailvalet reads.", "tooLarge");
-		const row = await client.fetchOne(String(ref.uid), { uid: true, source: true }, { uid: true });
+		if ((sized.size ?? 0) > max) throw tooLarge();
+		// A partial fetch (RFC 9051 6.4.5, BODY[]<0.n>): a server whose size was wrong still sends at most one byte past `max`.
+		const row = await client.fetchOne(String(ref.uid), { uid: true, source: { maxLength: max + 1 } }, { uid: true });
+		if (row && row.source && row.source.byteLength > max) throw tooLarge();
 		// A view of the Buffer, not a copy: a whole mail is held once.
 		return row && row.source ? new Uint8Array(row.source.buffer, row.source.byteOffset, row.source.byteLength) : null;
 	});

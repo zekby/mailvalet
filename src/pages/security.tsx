@@ -5,9 +5,10 @@ import { CODE_MINUTES, CODE_TRIES } from "../auth/auth.ts";
 import type { Env } from "../core/env.ts";
 import { LINK_MINUTES } from "../mail/files.ts";
 import { SHOWN_MINUTES } from "../telegram/facts.ts";
+import { NotCoveredSection } from "./security-limits.tsx";
 import { Article } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
-import { LEVEL_TEXT, SOURCE_URL } from "./ui/site.ts";
+import { SOURCE_URL } from "./ui/site.ts";
 
 const SECTIONS = [
 	{ id: "model", label: "The idea" },
@@ -45,7 +46,7 @@ export function Security(props: { env: Env }) {
 						the agent sees it. The filter only narrows; the check decides.
 					</li>
 					<li>
-						Sender rules require a DMARC pass from a trusted mail service. This verifies the sender's domain. It cannot identify the person who wrote the mail.
+						Sender rules require a DMARC pass: from a trusted mail service, or from Mailvalet's own DKIM and DMARC check of the mail. This verifies the sender's domain. It cannot identify the person who wrote the mail.
 					</li>
 					<li>Sign-in codes, password resets and security alerts are hidden from reading tools unless you show them. Mail from Mailvalet itself is hidden from every agent, so none can sign in to your panel.</li>
 					<li>A grant can end at a set time. One switch pauses every agent at once.</li>
@@ -141,37 +142,7 @@ export function Security(props: { env: Env }) {
 					<li>The pages load nothing from other sites, run no third party script, cannot be framed by another site, and send no referrer.</li>
 				</ul>
 
-				<h2 id="not">What it does not protect against</h2>
-				<p>
-					<strong>A model that gets talked into something.</strong> The fence and the cleaning help, but no one can promise a model will never follow a well
-					written mail. Text hidden by color, like white on white, is not caught, nor are words in a picture. Whatever the agent's level and rules allow, a fooled agent can do. Do not give the
-					{LEVEL_TEXT.full.label} level on a mailbox that hears from strangers.
-				</p>
-				<p>
-					<strong>The people who run the service.</strong> To call your mail server, Mailvalet must open your app password. Whoever holds the service's secrets and
-					database could do the same and read your mail. Use an app password you can revoke at your mail server, or run your own copy.
-				</p>
-				<p>
-					<strong>Your app password at the mail server.</strong> The limits live in Mailvalet, not at your server. The password itself can open the whole mailbox.
-					Keep it only here, and revoke it when you stop.
-				</p>
-				<p>
-					<strong>The AI company behind your agent.</strong> Mail an agent reads is sent to the model that runs it, under that company's terms. Mailvalet cannot
-					see or limit what happens there.
-				</p>
-				<p>
-					<strong>Unusual sign-in mail.</strong> Hiding codes and password resets works by reading words in the subject and first lines. An unusual one can pass as
-					ordinary mail.
-				</p>
-				<p>
-					<strong>A leaked key or link.</strong> A key agent's key works until you remove that agent. A file link works for anyone holding it until it ends.
-				</p>
-				<p>
-					<strong>Your own inbox and accounts.</strong> Signing in is a code sent to your email address, or your Google or GitHub account. Anyone who can read that inbox, or get into that account, can sign in as you.
-				</p>
-				<p>
-					<strong>Your mail server's checks.</strong> Sender rules require a known receiver that strips untrusted results claiming its name. When that trust is missing, the rule shows no mail.
-				</p>
+				<NotCoveredSection />
 
 				<h2 id="report">Report a problem</h2>
 				<p>

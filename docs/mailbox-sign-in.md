@@ -16,12 +16,27 @@ The callback address of each app is `<PUBLIC_URL>/connect/<provider>/callback`, 
 
 A work account needs IMAP and SMTP AUTH on for the mailbox: an organization that turned them off cannot be connected this way. Work accounts outside your organization may need their admin's consent unless the app's publisher is verified.
 
+### When connecting fails
+
+The panel names what Microsoft Entra answered. Mailvalet reads the error's code only, and keeps none of its words.
+
+- "Your organization needs an admin to approve this app" (`consent_required`, AADSTS65001, AADSTS90094, AADSTS900941): an admin of that organization grants consent in the Entra admin center (Enterprise applications, the app, Permissions, "Grant admin consent"), or opens `https://login.microsoftonline.com/<their tenant>/adminconsent?client_id=<MICROSOFT_MAIL_CLIENT_ID>`.
+- "This Microsoft account may not use this app" (AADSTS50020, AADSTS50105): the account is of another organization than a single-organization app takes (`MICROSOFT_MAIL_TENANT`), or the app requires assignment and the person is not assigned. Sign in with the mailbox's own account, or have the admin assign the app.
+- "The mail server did not take that sign-in": IMAP is off for the mailbox. Exchange admin center, the mailbox, Manage email apps, IMAP; or `Set-CASMailbox -Identity <address> -ImapEnabled $true`.
+- "Its server did not take the sign-in for sending": Authenticated SMTP is off. Turn it on in Manage email apps, or `Set-CASMailbox -Identity <address> -SmtpClientAuthenticationDisabled $false`. A tenant with `Set-TransportConfig -SmtpClientAuthenticationDisabled $true` needs the mailbox setting on.
+
 ### Sender rules on Microsoft mailboxes
 
-A sender rule (`from`) shows a mail only when the mailbox's own server says it checked the sender: a DMARC pass in an Authentication-Results header under an authserv-id that server strips from incoming mail (RFC 8601 section 5). Anyone can write that header into a mail they send. Exchange Online writes its results under no authserv-id, or under names of its receiving hosts (`*.protection.outlook.com`, `*.prod.outlook.com`) that differ by organization, and promises to strip none of them. Mailvalet trusts none of them, so an agent with a sender rule sees no mail of a Microsoft 365 or Outlook.com mailbox.
+A sender rule (`from`) shows a mail only when its sender passed DMARC. Where the mailbox's own server writes a DMARC result under an authserv-id it strips from incoming mail (RFC 8601 section 5), that result counts. Exchange Online writes its results under no authserv-id, or under names of its receiving hosts (`*.protection.outlook.com`, `*.prod.outlook.com`) that differ by organization, and promises to strip none of them. So on Microsoft 365, Outlook.com and any other server without a trusted id, Mailvalet checks each mail itself (`src/mail/sender-check.ts`):
 
-- Give such an agent a folder rule instead. An Outlook inbox rule can move mail of those senders to its own folder.
-- `TRUSTED_AUTHSERV_IDS` (`outlook.office365.com=<id>`) is only for a copy that serves one organization whose admin confirms Exchange removes incoming headers under that exact id. On a copy for many organizations, one id for every Microsoft mailbox lets a sender of another organization forge a pass.
+- It reads the whole mail from the mailbox's server and checks its DKIM signatures and the From domain's DMARC policy over DNS over HTTPS. SPF is not checked (only the receiving server saw the sending address), so DMARC passes only through an aligned DKIM signature.
+- The mail must be at most 1 MiB, with one From address, the same one the server's own reading of the mail names. DMARC must say `pass`: none, fail and temporary errors keep the mail hidden.
+- One call checks at most 10 mails and asks DNS at most 24 questions, each once. Mail past that stays hidden in that call: search with fewer results or narrower words.
+- Keys are those published at the time of the check: an old mail whose key was replaced no longer passes.
+
+Folder rules need no sender check. An Outlook inbox rule can move mail of those senders to its own folder, and a folder rule then shows all of it, larger and older mail too.
+
+`TRUSTED_AUTHSERV_IDS` (`outlook.office365.com=<id>`) is only for a copy that serves one organization whose admin confirms Exchange removes incoming headers under that exact id. On a copy for many organizations, one id for every Microsoft mailbox lets a sender of another organization forge a pass.
 
 ## Google
 

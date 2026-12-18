@@ -6,7 +6,7 @@ import { allows, LEVELS, SEND_PER_DAY, sendGate } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { type Counts, pathOf, type Shape } from "../mail/model.ts";
 import { MailServerError } from "../mail/server.ts";
-import { withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { panelUrl, userTool } from "./kit.ts";
 import { MAILBOX_STATES } from "./states.ts";
 

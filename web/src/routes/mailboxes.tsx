@@ -25,6 +25,8 @@ const FIRST: Tab = "connected"
 const SIGN_IN_SAID: Record<SignInError, string> = {
   denied: "Mail access was not given. Approve every permission asked for, then try again.",
   expired: "The sign-in took too long or started in another browser. Try again.",
+  admin_consent: "Your organization needs an admin to approve this app first. Ask your Microsoft 365 admin to grant admin consent for it, then try again.",
+  wrong_tenant: "This Microsoft account may not use this app: it belongs to another organization, or your admin has not assigned the app to it. Sign in with the account of this address, or ask your admin to allow it.",
   wrong_account: "The mail server did not take that sign-in for this address. Choose the account of this address, and check that IMAP is on for it.",
   no_smtp: "We can read this mailbox, but its server did not take the sign-in for sending. SMTP sign-in may be off for this account.",
   unreachable: "The mail provider did not answer. Try again later.",

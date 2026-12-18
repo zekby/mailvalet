@@ -8,7 +8,7 @@ import type { Env } from "../core/env.ts";
 import { Tally } from "../core/shield.ts";
 import { MailServerError } from "../mail/server.ts";
 import { needsReconnect } from "../mailboxes/reconnect.ts";
-import { withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { stateOf } from "../mcp/call.ts";
 import { countCall } from "../guards/quota.ts";
 import { type Caller, Limit } from "../tools/kit.ts";

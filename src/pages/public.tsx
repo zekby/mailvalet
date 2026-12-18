@@ -5,7 +5,8 @@ import { contextStorage } from "hono/context-storage";
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { Docs } from "./docs.tsx";
 import { Home } from "./home.tsx";
-import { Privacy, Terms } from "./legal.tsx";
+import { Privacy } from "./legal.tsx";
+import { Terms } from "./terms.tsx";
 import { llmsText } from "./llms.ts";
 import { Security } from "./security.tsx";
 

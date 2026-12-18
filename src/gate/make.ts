@@ -5,7 +5,8 @@ import { macKey, macOf, randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { domainOf, localOf, provisioningOn, RESERVED_LOCAL, SHARED_INBOXES_MAX, sharedDomains, underShared } from "../domains/names.ts";
 import { MailServerError } from "../mail/server.ts";
-import { type Mailbox, mailboxColumns, withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
+import { type Mailbox, mailboxColumns } from "../mailboxes/store.ts";
 import type { Accept } from "./accept.ts";
 import { folderNameOf, inboxAddress } from "./address.ts";
 

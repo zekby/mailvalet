@@ -4,7 +4,7 @@
 import { rememberCall, shielded } from "../mcp/activity.ts";
 import type { Env } from "../core/env.ts";
 import { Tally } from "../core/shield.ts";
-import { withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { Limit } from "../tools/kit.ts";
 import { folderNamed, needsHeaders } from "../tools/view.ts";
 import { eventsFor } from "./events.ts";

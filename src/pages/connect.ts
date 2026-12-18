@@ -20,6 +20,8 @@ connect.get("/:provider/callback", async (c) => {
 	deleteCookie(c, name, { path: "/", secure: name.startsWith("__Host-") });
 	const user = await userOf(c.env, c.req.raw.headers);
 	if (!provider || !user) return c.redirect(`${MAILBOXES}?connect=expired`);
-	const finished = await finishSignIn(c.env, provider, user.id, { code: c.req.query("code"), state: c.req.query("state"), error: c.req.query("error") }, cookie, nowSeconds());
+	// The provider's description only chooses the refusal's code: the redirect carries that code, never its words.
+	const answered = { code: c.req.query("code"), state: c.req.query("state"), error: c.req.query("error"), description: c.req.query("error_description") };
+	const finished = await finishSignIn(c.env, provider, user.id, answered, cookie, nowSeconds());
 	return c.redirect("id" in finished ? `${MAILBOXES}?connected=1` : `${MAILBOXES}?connect=${finished.error}`);
 });
