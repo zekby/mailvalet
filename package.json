@@ -1,0 +1,113 @@
+{
+  "name": "mailvalet",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "bun test --timeout 30000",
+    "typecheck": "bun check --no-script && bun check --no-script -p web",
+    "schema:auth": "bun scripts/auth-schema.ts",
+    "migrate:local": "bun --bun wrangler d1 migrations apply DB --local",
+    "build:ui": "bun scripts/fonts.ts && bun --bun tailwindcss -i ui/app.css -o public/app.css --minify",
+    "build:pages": "bun scripts/pages.ts",
+    "build:og": "bun scripts/og.ts",
+    "build:web": "bun install --cwd web --frozen-lockfile && bun run --cwd web build",
+    "dev": "bun wrangler dev",
+    "dev:web": "bun run --cwd web dev",
+    "start": "bun src/server/index.ts",
+    "setup": "bun scripts/setup.ts",
+    "upgrade": "bun scripts/upgrade.ts",
+    "build": "bun run build:ui && bun run build:pages && bun run build:web",
+    "check": "bun run test && bun run build && bun run typecheck",
+    "deploy": "bun run build:web && bun --bun wrangler d1 migrations apply DB --remote && bun --bun wrangler deploy"
+  },
+  "cloudflare": {
+    "bindings": {
+      "PUBLIC_URL": {
+        "description": "The https address this copy answers on, with nothing after the host: `https://NAME.SUBDOMAIN.workers.dev` (project name, then your workers.dev subdomain) or your own domain."
+      },
+      "CONTACT_EMAIL": {
+        "description": "The address the pages show for questions and security reports."
+      },
+      "MAIL_FROM": {
+        "description": "The address sign-in codes come from. For sign-in with Google or GitHub only, type `none@example.com`."
+      },
+      "SMTP_HOST": {
+        "description": "The mail server that sends as `MAIL_FROM`: SMTP over TLS on port 465. For sign-in with Google or GitHub only, type `none`."
+      },
+      "OPERATOR": {
+        "description": "Who runs this copy, named on its privacy and terms pages: your name or your company's."
+      },
+      "TOKEN_KEY": {
+        "description": "Seals every stored mailbox password. Make it with `openssl rand -base64 32` and **keep a copy**."
+      },
+      "AUTH_SECRET": {
+        "description": "Signs sessions. Make it with `openssl rand -base64 48`."
+      },
+      "SIGN_IN_ALLOW": {
+        "description": "Who may sign in: your address, more addresses or `*@domain` after commas, or `*` for anyone. Nobody can sign in while it is empty."
+      },
+      "SMTP_PASSWORD": {
+        "description": "The password of `MAIL_FROM` on `SMTP_HOST` (SMTP over TLS on port 465). Needed for email sign-in codes; if using only Google or GitHub, enter any placeholder here and delete this secret after deploy."
+      }
+    }
+  },
+  "trustedDependencies": [
+    "workerd"
+  ],
+  "dependencies": {
+    "@better-auth/cimd": "^1.7.30",
+    "@better-auth/mcp": "^1.7.30",
+    "@better-auth/oauth-provider": "^1.7.30",
+    "@better-auth/utils": "0.5.3",
+    "@csstools/css-calc": "3.4.4",
+    "@csstools/css-color-parser": "4.2.8",
+    "@csstools/css-parser-algorithms": "4.0.3",
+    "@csstools/css-tokenizer": "4.0.3",
+    "@date-fns/tz": "1.5.0",
+    "@hono/standard-validator": "0.4.1",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@sentry/cloudflare": "11.27.0",
+    "@zone-eu/mailsplit": "5.4.31",
+    "better-auth": "^1.7.30",
+    "date-fns": "4.4.0",
+    "domutils": "^4.1.2",
+    "hono": "^5.0.3",
+    "html-to-text": "^10.0.1",
+    "htmlparser2": "^12.0.0",
+    "ical.js": "2.2.1",
+    "iconv-lite": "0.7.3",
+    "image-size": "2.4.0",
+    "imapflow": "2.15.0",
+    "ipaddr.js": "2.5.0",
+    "libbase64": "1.4.1",
+    "libmime": "5.6.5",
+    "libqp": "3.0.2",
+    "marked": "^18.4.2",
+    "nodemailer": "10.6.7",
+    "structured-headers": "^2.1.1",
+    "tldts-icann": "7.6.9",
+    "unpdf": "3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@clack/prompts": "1.9.0",
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource/geist": "^5.3.1",
+    "@iconify-json/ph": "^1.2.2",
+    "@iconify/tailwind": "1.2.0",
+    "@lobehub/icons-static-svg": "1.107.0",
+    "@resvg/resvg-js": "2",
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "@types/html-to-text": "^9.0.4",
+    "@types/libmime": "5.3.0",
+    "@types/node": "^26.6.12",
+    "jsonc-parser": "3.3.1",
+    "satori": "^0.67.0",
+    "tailwindcss": "^4.3.5",
+    "wrangler": "^4.173.1"
+  }
+}

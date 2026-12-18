@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 114" preserveAspectRatio="none">
+  <mask id="edge">
+    <path fill="white" d="M0 0h100v114H0z"/>
+    <g stroke="black" fill="none" stroke-width="5.6" stroke-linecap="round">
+      <path d="M0 0h100M0 114h100" stroke-dasharray="0 8.333" stroke-dashoffset="4.166"/>
+      <path d="M0 0v114M100 0v114" stroke-dasharray="0 8.143" stroke-dashoffset="4.071"/>
+    </g>
+  </mask>
+  <path mask="url(#edge)" fill="white" d="M0 0h100v114H0z"/>
+</svg>

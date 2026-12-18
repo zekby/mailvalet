@@ -1,0 +1,77 @@
+name: deploy
+
+# Deploys the hosted service on a push to main: ci.yml first, then the builds, then D1 migrations, then the Worker.
+# Nothing of the hosted service is in this repository. Its settings are this repository's Actions variables and secrets
+# (Settings, Secrets and variables, Actions); scripts/hosted.ts puts them into wrangler.jsonc for the run:
+#   secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID, and SENTRY_DSN if failures are reported
+#   variables: PUBLIC_URL, CONTACT_EMAIL, MAIL_FROM, SMTP_HOST, OPERATOR, SIGN_IN_ALLOW, and PLACEMENT_REGION if one is pinned
+# Installation and builds run before the steps that use the Cloudflare token. Give it
+# the least it needs: edit Workers scripts and D1 of the one account. The `production` environment is where its secrets belong,
+# limited to the main branch (Settings, Environments).
+# A copy made with the Deploy to Cloudflare button is built and deployed by Cloudflare, so in any other repository this
+# workflow is skipped: it never runs, never fails and never sends mail there.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # Only the hosted service's repository, and only its main branch, also when the run is started by hand.
+    if: github.repository == 'zekby/mailvalet' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    # Skipped with verify, and never without its yes.
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - run: bun install --frozen-lockfile
+
+      - name: Take the hosted service's settings
+        # Never skip and stay green: a setting that is missing or malformed stops the run before anything is deployed.
+        run: bun scripts/hosted.ts
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          OPERATOR: ${{ vars.OPERATOR }}
+          SIGN_IN_ALLOW: ${{ vars.SIGN_IN_ALLOW }}
+          PLACEMENT_REGION: ${{ vars.PLACEMENT_REGION }}
+
+      - run: bun run build
+
+      # Apply the additive migrations before publishing code that reads the new columns.
+      - name: Apply migrations
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error title=Missing deploy setting::CLOUDFLARE_API_TOKEN is not set."; exit 1; }
+          bun --bun wrangler d1 migrations apply DB --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - run: bun --bun wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,0 +1,49 @@
+{
+	"$schema": "https://unpkg.com/wrangler/config-schema.json",
+	"name": "mailvalet",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	// global_fetch_strictly_public: the token check reads our own /api/auth/jwks; without it a fetch to our own zone skips the Worker and fails.
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	// No account and no id of anyone's: the account is the one that deploys, and the database is found or made by its name.
+	// A copy answers on its workers.dev address until it gets a domain of its own: then set this to false. Never a preview URL.
+	"workers_dev": true,
+	"preview_urls": false,
+	// Only the lines the code writes (src/core/logs.ts) are kept. No invocation logs: a request's address can hold a file link's
+	// token or a search typed in the panel.
+	"observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+	// Run next to D1 and the mail servers, not next to the visitor: a panel or MCP request makes several dependent D1 and mail
+	// server round trips. Static assets are still served at the visitor's edge.
+	"placement": { "mode": "smart" },
+	// Daily: the sweep (src/guards/sweep.ts). Every minute: the watcher that tells webhooks of new mail (src/events/watch.ts).
+	"triggers": { "crons": ["17 3 * * *", "* * * * *"] },
+	// Per IP address, counted in each Cloudflare location (src/guards/limits.ts). A namespace_id is any number not used twice in one account.
+	"ratelimits": [
+		{ "name": "SIGN_IN_LIMIT", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
+		{ "name": "REGISTER_LIMIT", "namespace_id": "7102", "simple": { "limit": 30, "period": 60 } }
+	],
+	"d1_databases": [{ "binding": "DB", "database_name": "mailvalet", "migrations_dir": "migrations" }],
+	"assets": { "directory": "./public", "binding": "ASSETS" },
+	// Agent inboxes (src/gate/README.md): Cloudflare Email Routing hands their mail to this Worker's `email` handler; the routing rule
+	// is made in the Cloudflare dashboard, never here. To let them send, bind Cloudflare's send_email here as MAIL_OUT (Workers Paid
+	// and a domain onboarded for sending): left out, a copy deploys without it and agent inboxes read and draft only.
+	// "send_email": [{ "name": "MAIL_OUT" }],
+	// Names the deployed version in error reports (src/core/logs.ts).
+	"version_metadata": { "binding": "CF_VERSION_METADATA" },
+	// The stylesheet, fonts and public pages in public/ are built, not committed (bun run build:ui, bun run build:pages). The panel app in public/_panel too (web/, bun run build:web).
+	"build": { "command": "bun run build:ui && bun run build:pages", "watch_dir": ["src", "ui"] },
+	// What a copy is told about itself (README, Host your own). PUBLIC_URL is its https address with nothing after the host; while it
+	// is empty the build stops and the Worker answers 503 (src/core/setup.ts). OPERATOR is who runs it, named on /privacy and /terms.
+	// More may be added: SENTRY_DSN (error reports, src/core/logs.ts), DAILY_CALLS and DAILY_CALLS_ALL (src/guards/quota.ts), and
+	// GATE_DOMAINS (agent inboxes: domain=owner's sign-in address pairs, src/gate/domains.ts).
+	// Secrets are never here (.dev.vars.example names them): TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, and
+	// {GOOGLE,GITHUB}_CLIENT_{ID,SECRET} for sign-in with those accounts, and {GOOGLE,MICROSOFT}_MAIL_CLIENT_{ID,SECRET} with
+	// MICROSOFT_MAIL_TENANT for connecting mailboxes by signing in there (docs/mailbox-sign-in.md).
+	"vars": {
+		"PUBLIC_URL": "",
+		"CONTACT_EMAIL": "",
+		"MAIL_FROM": "",
+		"SMTP_HOST": "",
+		"OPERATOR": ""
+	}
+}

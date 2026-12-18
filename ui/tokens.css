@@ -1,0 +1,63 @@
+/* Mailvalet's colors and shapes, under shadcn/ui's names. The site (ui/app.css) and the panel (web/src/index.css) both read
+   this file, so a page the Worker draws and a view the panel draws look like one product. */
+:root {
+	color-scheme: light;
+	--radius: 0.75rem;
+	--background: #fffef9;
+	--foreground: #132442;
+	--card: #ffffff;
+	--card-foreground: #132442;
+	--popover: #ffffff;
+	--popover-foreground: #132442;
+	--primary: #173fbe;
+	--primary-foreground: #ffffff;
+	--secondary: #edf3ff;
+	--secondary-foreground: #132442;
+	--muted: #f3f3f1;
+	--muted-foreground: #59667d;
+	--accent: #edf3ff;
+	--accent-foreground: #173fbe;
+	--destructive: oklch(0.55 0.21 27);
+	--success: oklch(0.52 0.14 155);
+	--warning: oklch(0.58 0.14 70);
+	--border: #d9dfec;
+	--input: #d9dfec;
+	--ring: #173fbe;
+	--paper: #edf3ff;
+	--letter: #33425d;
+	--bubble: #f3f3f1;
+	--seal: #e1eafc;
+	--press: #092378;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		/* Flat neutral greys: #181818 page, #1F1F1F card, #272727 muted. */
+		--background: #181818;
+		--foreground: #f6f6f6;
+		--card: #1f1f1f;
+		--card-foreground: #f6f6f6;
+		--popover: #1f1f1f;
+		--popover-foreground: #f6f6f6;
+		--primary: #a7bcff;
+		--primary-foreground: #131209;
+		--secondary: #272727;
+		--secondary-foreground: #f6f6f6;
+		--muted: #272727;
+		--muted-foreground: #b6bacc;
+		--accent: #2c3140;
+		--accent-foreground: #a7bcff;
+		--destructive: oklch(0.7 0.19 25);
+		--success: oklch(0.76 0.15 155);
+		--warning: oklch(0.8 0.14 80);
+		--border: #414141;
+		--input: #414141;
+		--ring: #a7bcff;
+		--paper: #272727;
+		--letter: #e2e5ed;
+		--bubble: #313131;
+		--seal: #313131;
+		--press: #657dc2;
+	}
+}

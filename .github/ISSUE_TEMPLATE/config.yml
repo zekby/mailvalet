@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/zekby/mailvalet/security/advisories/new
+    about: Do not open public issues for security vulnerabilities. Report them privately here.
+  - name: Documentation & self-hosting guide
+    url: https://mailvalet.app/docs
+    about: Read setup, Cloudflare Workers, Docker, and MCP client guides.

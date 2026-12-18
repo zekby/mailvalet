@@ -1,0 +1,31 @@
+services:
+  mailvalet:
+    build: .
+    restart: unless-stopped
+    # The server writes to /data and /tmp only, and needs no privilege.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - .env
+    environment:
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      DB_PATH: "/data/mailvalet.sqlite"
+      # Behind a reverse proxy: the one header it writes the visitor's address in, like x-forwarded-for (its last entry
+      # counts) or x-real-ip. Sign-in limits count per address. Unset: the address of the connection, so behind a proxy
+      # everyone counts as one. Set it only when nothing but the proxy reaches this port, and the proxy writes that header
+      # over whatever a visitor sent. The proxy also passes the Host header on as it came: /mcp answers only on the host of
+      # PUBLIC_URL (421 otherwise).
+      # CLIENT_IP_HEADER: "x-forwarded-for"
+    volumes:
+      - mailvalet-data:/data
+
+volumes:
+  mailvalet-data:

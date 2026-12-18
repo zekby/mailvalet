@@ -1,0 +1,25 @@
+# The secrets of a copy. The Deploy to Cloudflare page asks for each one; package.json says what each is for.
+# On your own machine: copy this file to .dev.vars (never committed), fill it in, and add the two lines the README names.
+
+# 32 random bytes, base64: openssl rand -base64 32
+TOKEN_KEY=
+# Any long random text: openssl rand -base64 48
+AUTH_SECRET=
+# Who may sign in: addresses or *@domain, comma separated, or * for anyone. Empty: nobody.
+SIGN_IN_ALLOW=
+# The password of MAIL_FROM on SMTP_HOST. Empty: no mail is sent, and a local run prints the sign-in code in its log.
+SMTP_PASSWORD=
+
+# Optional: connecting a mailbox by signing in at its provider instead of with an app password (docs/mailbox-sign-in.md).
+# MICROSOFT_MAIL_CLIENT_ID=
+# MICROSOFT_MAIL_CLIENT_SECRET=
+# MICROSOFT_MAIL_TENANT=
+# GOOGLE_MAIL_CLIENT_ID=
+# GOOGLE_MAIL_CLIENT_SECRET=
+
+# Agent inboxes (src/gate/README.md), a var not a secret: domain=your sign-in address, comma separated. Empty: none.
+# GATE_DOMAINS=agents.example.com=you@example.com
+
+# Docker and the standalone server only, in .env. Behind a reverse proxy: the one header it writes the visitor's address in,
+# like x-forwarded-for (its last entry counts) or x-real-ip. Without it, the address of the connection is used.
+# CLIENT_IP_HEADER=x-forwarded-for

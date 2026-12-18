@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.zekby/mailvalet",
+  "title": "Mailvalet",
+  "description": "Scoped MCP server for your JMAP or IMAP/SMTP mailbox with per-agent rules and send approvals.",
+  "version": "0.1.0",
+  "websiteUrl": "https://mailvalet.app",
+  "repository": {
+    "url": "https://github.com/zekby/mailvalet",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://{host}/mcp",
+      "variables": {
+        "host": {
+          "description": "Hostname of your self-hosted Mailvalet deployment (or mailvalet.app)",
+          "default": "mailvalet.app",
+          "isRequired": true
+        }
+      }
+    }
+  ]
+}

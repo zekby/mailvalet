@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a bug in Mailvalet (Worker, Docker server, panel, or MCP tools).
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting a bug. Please never include mailbox passwords, `TOKEN_KEY`, `AUTH_SECRET`, or private email contents.
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment mode
+      options:
+        - Self-hosted (Deploy to Cloudflare button)
+        - Self-hosted (manual Wrangler)
+        - Self-hosted (Docker / Bun)
+        - Hosted (mailvalet.app)
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Mail protocol
+      options:
+        - JMAP
+        - IMAP / SMTP
+        - Not applicable
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands, MCP tool call, or UI flow to reproduce.
+    validations:
+      required: true
