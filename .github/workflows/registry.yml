@@ -1,0 +1,41 @@
+name: registry
+
+# Publishes server.json to the official MCP Registry using GitHub Actions OIDC (required for organization namespaces).
+on:
+  push:
+    branches: [main]
+    paths: [server.json]
+  workflow_dispatch: {}
+
+concurrency:
+  group: registry
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.repository == 'zekby/mailvalet' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mcp-publisher
+        env:
+          VERSION: v1.8.36
+          SHA256: 3d76bc8282264915d92b5a6ca4b9936f30ab4198224934252e1ca7938b10cde4
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${VERSION}/mcp-publisher_linux_amd64.tar.gz" -o mcp-publisher.tar.gz
+          echo "${SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          chmod +x mcp-publisher
+
+      - name: Validate and publish server.json
+        run: |
+          ./mcp-publisher validate server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish server.json
