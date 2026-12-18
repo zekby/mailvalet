@@ -28,7 +28,6 @@ All notable changes to Mailvalet. Upgrade a self-hosted copy with `bun run upgra
 - Panel controls: an agent's page lists its live MCP webhooks by host and ends one with its waiting posts. Settings lists the browsers signed in and signs out one or all others. Activity exports the filtered record as CSV (formulas escaped) or JSON Lines, ids, names and counts only. A mailbox's menu checks its login now and shows its folders and addresses. A waiting send's subject and text can be changed before the yes: a new draft with the same people, thread and files takes its place, and a draft shown in Telegram is put away.
 - Notices: Settings turns each notice mail (waiting sends, a mailbox to connect again, a lapsed domain) on or off, and adds an HTTPS webhook signed as Standard Webhooks (secret shown once, sealed with its address) that is told event kinds and ids only.
 - Migration `0006_panel_controls.sql`: `notify_setting`; `ask.revision`, `edit_lock`, `edit_until`; `ask_alias`; `telegram_message.shown_revision`.
-- Migration `0007_domain_provider_none.sql`: `cloudflare` domains never ready go back to `none`.
 - `src/core/env-keys.ts` names each key of `Env` as a var, secret or binding; `/docs#settings` and `/llms.txt` list them, and a test holds `wrangler.jsonc`, `.dev.vars.example`, the standalone server and the hosted deploy to it. The hosted deploy takes every var, an optional one checked when set and left out while blank. `MICROSOFT_MAIL_TENANT` is a var. The public pages tell of own-domain inboxes, the panel's controls and the sender check.
 
 ## 0.1.0
