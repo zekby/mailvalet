@@ -28,8 +28,9 @@ export async function answerConsent(env: Pick<Env, "DB" | "SIGN_IN_ALLOW" | "GAT
 		return yes.url;
 	}
 	await setGrants(db, userId, clientId, grants, now);
-	if ((await grantedMailboxes(env, userId, clientId, now)).length > 0) {
-		for (const grant of grants) count(env, { event: "grant_set", level: grant.level, agent: "oauth" });
+	const granted = await grantedMailboxes(env, userId, clientId, now);
+	if (granted.length > 0) {
+		for (const box of granted) count(env, { event: "grant_set", level: box.level, agent: "oauth" });
 		return yes.url;
 	}
 	return (await consent(false)).url;

@@ -30,6 +30,12 @@ test("a wrong status, type, header or body is named; a fetch that throws is retr
 	expect(await wrongWith(mcp, SITE, new Response("", { status: 401 }))).toContain("has no www-authenticate");
 	expect(await wrongWith(robots, SITE, new Response("User-agent: *", { headers: { "content-type": "text/html" } }))).toContain("not text/plain");
 	expect(await wrongWith(robots, SITE, new Response("User-agent: *", { headers: { "content-type": "text/plain" } }))).toContain("does not hold Sitemap:");
+	const resource = CHECKS.find((check) => check.path === "/.well-known/oauth-protected-resource");
+	if (!resource) throw new Error("check missing");
+	const metadata = (body: string) => new Response(body, { headers: { "content-type": "application/json" } });
+	expect(await wrongWith(resource, SITE, metadata(JSON.stringify({ resource: `${SITE}/mcp` })))).toBeNull();
+	expect(await wrongWith(resource, SITE, metadata(JSON.stringify({ resource: `${SITE}/mcp/other`, note: `"resource":"${SITE}/mcp"` })))).toContain("names resource");
+	expect(await wrongWith(resource, SITE, metadata(JSON.stringify({ resource: `${SITE}/mcp` }).slice(1)))).toBe("is not JSON");
 	let tries = 0;
 	const down = (async () => {
 		tries += 1;
@@ -41,11 +47,24 @@ test("a wrong status, type, header or body is named; a fetch that throws is retr
 	expect(tries).toBe(CHECKS.length * 2);
 });
 
+test("every smoke request carries a timeout", async () => {
+	const signals: (AbortSignal | null | undefined)[] = [];
+	const seen = (async (input: RequestInfo | URL, init?: RequestInit) => {
+		signals.push(init?.signal);
+		return healthy(input, init);
+	}) as typeof fetch;
+	expect(await smoke(SITE, seen, 1, 0)).toEqual([]);
+	expect(signals).toHaveLength(CHECKS.length);
+	for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+});
+
 test("the counts query takes its account and dataset from flags or env, checks them, and never names a value it refuses", () => {
 	const env = { CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", METRICS_DATASET: "usage_counts", CLOUDFLARE_API_TOKEN: "token" };
 	expect(askedOf([], env)).toEqual({ asked: { account: env.CLOUDFLARE_ACCOUNT_ID, dataset: "usage_counts", days: 30, token: "token" } });
 	expect(askedOf(["--dataset", "other_set", "--days", "7"], env)).toMatchObject({ asked: { dataset: "other_set", days: 7 } });
 	expect(askedOf(["--dataset", "x; DROP TABLE", "--days", "400"], { CLOUDFLARE_ACCOUNT_ID: "nope" })).toEqual({ wrong: ["account", "dataset", "days", "CLOUDFLARE_API_TOKEN"] });
+	expect(askedOf(["--acount", "x"], env)).toEqual({ wrong: ["flags"] });
+	expect(askedOf(["--days"], env)).toEqual({ wrong: ["flags"] });
 	expect(sqlOf("usage_counts", 7)).toContain("FROM usage_counts WHERE timestamp > NOW() - INTERVAL '7' DAY");
-	expect(linesOf([{ event: "tool_called", first: "read_mail", second: "done", n: 12.0 }, { event: "account_created", first: "code", second: "", n: 3 }])).toEqual(["tool_called\tread_mail\tdone\t12", "account_created\tcode\t3"]);
+	expect(linesOf([{ event: "tool_called", first: "read_mail", second: "done", n: 12.0 }, { event: "account_created", first: "code", second: "", n: 3 }])).toEqual(["tool_called\tread_mail\tdone\t12", "account_created\tcode\t\t3"]);
 });

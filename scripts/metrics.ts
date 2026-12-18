@@ -8,12 +8,19 @@ import { METRICS_DATASET } from "./hosted.ts";
 const ACCOUNT = /^[0-9a-f]{32}$/;
 const DAYS_DEFAULT = 30;
 const DAYS_MAX = 90;
+const TIMEOUT_MS = 30_000;
+const OPTIONS = { account: { type: "string" }, dataset: { type: "string" }, days: { type: "string" } } as const;
 
 export type Asked = { account: string; dataset: string; days: number; token: string };
 
 /** What to ask for, or what is missing or malformed, by name. A value is never in what this answers. */
 export function askedOf(args: string[], env: Record<string, string | undefined>): { asked: Asked } | { wrong: string[] } {
-	const { values } = parseArgs({ args, options: { account: { type: "string" }, dataset: { type: "string" }, days: { type: "string" } }, strict: true });
+	let values: { account?: string; dataset?: string; days?: string };
+	try {
+		values = parseArgs({ args, options: OPTIONS, strict: true }).values;
+	} catch {
+		return { wrong: ["flags"] };
+	}
 	const account = (values.account ?? env.CLOUDFLARE_ACCOUNT_ID ?? "").trim();
 	const dataset = (values.dataset ?? env.METRICS_DATASET ?? "").trim();
 	const token = (env.CLOUDFLARE_API_TOKEN ?? "").trim();
@@ -33,8 +40,8 @@ export const sqlOf = (dataset: string, days: number): string =>
 
 type Row = { event: string; first: string; second: string; n: number };
 
-/** One line a row: event, its fields, and the count. */
-export const linesOf = (rows: Row[]): string[] => rows.map((row) => [row.event, row.first, row.second, String(Math.round(Number(row.n)))].filter(Boolean).join("\t"));
+/** One line a row: event, its two fields, and the count, always in four columns; an empty field stays an empty column. */
+export const linesOf = (rows: Row[]): string[] => rows.map((row) => [row.event, row.first, row.second, String(Math.round(Number(row.n)))].join("\t"));
 
 if (import.meta.main) {
 	const read = askedOf(Bun.argv.slice(2), process.env);
@@ -47,6 +54,7 @@ if (import.meta.main) {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}` },
 		body: sqlOf(dataset, days),
+		signal: AbortSignal.timeout(TIMEOUT_MS),
 	});
 	if (!answer.ok) {
 		console.error(`Cloudflare answered ${answer.status}: ${(await answer.text()).slice(0, 500)}`);

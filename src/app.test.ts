@@ -2,72 +2,13 @@
 // it access, call tools with the key, answer a waiting send, and delete the account.
 import { expect, spyOn, test } from "bun:test";
 import { handlers as app } from "./index.ts";
-import type { Env } from "./core/env.ts";
 import type { ActivityCounts, ActivityPage, AgentPage, AsksPage, GrantPage, GrantsPage, MailboxesPage, Managers, Named, NewAgent, NewManager, Overview, PanelState } from "./panel/types.ts";
-import { createD1 } from "./testing/d1.ts";
-import { fakeJmap, PASSWORD } from "./testing/jmap.ts";
-import { mcpClient, testEnv } from "./testing/mcp.ts";
-
-const SITE = "http://localhost:8787";
-const OURS = { "sec-fetch-site": "same-origin" };
-
-function world(extra: Partial<Env> = {}) {
-	const db = createD1();
-	const ASSETS = { fetch: async () => new Response('<!doctype html><div id="root"></div>', { headers: { "content-type": "text/html" } }) };
-	const env = testEnv(db, { PUBLIC_URL: SITE, ASSETS: ASSETS as unknown as Fetcher, ...extra });
-	const jmap = fakeJmap();
-	const ask = (path: string, init: RequestInit = {}) => app.fetch(new Request(`${SITE}${path}`, init), env);
-	return { db, env, jmap, ask };
-}
-
-const BROWSER = { "user-agent": "TestBrowser/1", "x-forwarded-for": "203.0.113.7", "cf-connecting-ip": "203.0.113.7" };
-const form = (fields: Record<string, string>): RequestInit => ({ method: "POST", headers: { ...OURS, ...BROWSER, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString() });
-
-/** Signs `email` in through the two forms; the session cookie. The code is read from the log a local run prints it to. */
-async function signIn(w: ReturnType<typeof world>, email: string, next = "/panel"): Promise<string> {
-	const done = await codeSignIn(w, email, { next });
-	expect(done.headers.get("location")).toBe(next);
-	return cookieOf(done);
-}
-
-const cookieOf = (response: Response): string => response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
-
-/** The two forms of a code sign-in, with what the page carries; the answer to the second. */
-async function codeSignIn(w: ReturnType<typeof world>, email: string, carry: Record<string, string>): Promise<Response> {
-	const log = spyOn(console, "log").mockImplementation(() => {});
-	try {
-		const asked = await w.ask("/sign-in", form({ email, ...carry }));
-		expect(asked.status).toBe(200);
-		expect(await asked.text()).toContain("Check your mail");
-		const code = /: (\d{6})$/.exec(String(log.mock.calls.at(-1)?.[0]))?.[1] ?? "";
-		const done = await w.ask("/sign-in/code", form({ email, code, ...carry }));
-		expect(done.status).toBe(302);
-		return done;
-	} finally {
-		log.mockRestore();
-	}
-}
-
-/** Registers an agent and starts its authorization; the sign-in page's address. */
-async function startAgent(w: ReturnType<typeof world>, extra: Record<string, string> = {}): Promise<{ clientId: string; login: string }> {
-	const registered = await w.ask("/api/auth/oauth2/register", { method: "POST", headers: { "content-type": "application/json", ...BROWSER }, body: JSON.stringify({ redirect_uris: ["http://localhost:9/cb"], token_endpoint_auth_method: "none", client_name: "Test agent" }) });
-	const clientId = ((await registered.json()) as { client_id: string }).client_id;
-	expect(clientId).toBeTruthy();
-	const authorize = `/api/auth/oauth2/authorize?${new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: "http://localhost:9/cb", code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", code_challenge_method: "S256", state: "s1", resource: `${SITE}/mcp`, ...extra })}`;
-	const toLogin = await w.ask(authorize);
-	expect(toLogin.status).toBe(302);
-	const login = toLogin.headers.get("location") ?? "";
-	expect(login.startsWith("/sign-in?")).toBe(true);
-	return { clientId, login };
-}
+import { BROWSER, carriedOf, codeSignIn, cookieOf, form, json, OURS, signIn, SITE, startAgent, type World, world } from "./testing/app.ts";
+import { PASSWORD } from "./testing/jmap.ts";
+import { mcpClient } from "./testing/mcp.ts";
 
 /** An MCP client's request as it reaches this copy: at its own address (PUBLIC_URL), which the endpoint checks. */
-const atMcp = (w: ReturnType<typeof world>) => async (request: Request) => app.fetch(new Request(`${SITE}/mcp`, { method: "POST", headers: request.headers, body: await request.text() }), w.env);
-
-/** The signed request the sign-in page carries in its forms. */
-const carriedOf = (page: string): string => /name="oauth_query" value="([^"]+)"/.exec(page)?.[1]?.replaceAll("&amp;", "&") ?? "";
-
-const json = (cookie: string, method: string, body?: unknown): RequestInit => ({ method, headers: { cookie, ...OURS, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+const atMcp = (w: World) => async (request: Request) => app.fetch(new Request(`${SITE}/mcp`, { method: "POST", headers: request.headers, body: await request.text() }), w.env);
 
 test("a post whose body is no form is the sender's mistake, not a failure of ours", async () => {
 	const w = world();
@@ -196,7 +137,7 @@ function fakeGitHub(email: string) {
 }
 
 /** Comes back from GitHub to the callback with the cookies the start set: a redirect from our page, or the panel's `{ url }`. */
-async function backFromGitHub(w: ReturnType<typeof world>, started: Response, cookie = ""): Promise<Response> {
+async function backFromGitHub(w: World, started: Response, cookie = ""): Promise<Response> {
 	const to = started.headers.get("location") ?? ((await started.clone().json()) as { url: string }).url;
 	const state = new URL(to).searchParams.get("state") ?? "";
 	const cookies = [cookie, cookieOf(started)].filter(Boolean).join("; ");
@@ -528,7 +469,7 @@ test("deleting the account removes everything of the person", async () => {
 });
 
 /** A mailbox, a key agent with `level` on it, for the person of `cookie`. */
-async function withAgent(w: ReturnType<typeof world>, cookie: string, level: string): Promise<{ mailbox: string; made: NewAgent; grantPath: string }> {
+async function withAgent(w: World, cookie: string, level: string): Promise<{ mailbox: string; made: NewAgent; grantPath: string }> {
 	const mailbox = ((await (await w.ask("/api/panel/mailboxes", json(cookie, "POST", { address: "me@example.com", password: PASSWORD, approved: "JMAP example.com:443" }))).json()) as { id: string }).id;
 	const made = (await (await w.ask("/api/panel/agents", json(cookie, "POST", { name: "Helper" }))).json()) as NewAgent;
 	const grantPath = `/api/panel/agents/${made.clientId}/grants/${mailbox}`;

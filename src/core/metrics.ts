@@ -12,14 +12,14 @@ import type { Env } from "./env.ts";
 export const CLIENT_FAMILIES = [
 	["claude-code", /claude[\s_-]*code/],
 	["claude", /claude|anthropic/],
-	["chatgpt", /chatgpt|openai/],
 	["codex", /codex/],
+	["chatgpt", /chatgpt|openai/],
 	["cursor", /cursor/],
 	["vscode", /visual studio code|vs ?code|copilot/],
 	["windsurf", /windsurf|codeium/],
 	["gemini", /gemini/],
-	["cline", /cline/],
-	["roo-code", /roo/],
+	["cline", /\bcline\b/],
+	["roo-code", /\broo\b|roo[\s_-]*code/],
 	["goose", /goose/],
 	["zed", /\bzed\b/],
 	["raycast", /raycast/],
@@ -77,13 +77,16 @@ export function count(env: Pick<Env, "METRICS">, metric: Metric): void {
 	}
 }
 
-/** Counts an agent's registration by its family, once it went through. Reads the body only when this copy counts. */
+/**
+ * Counts an agent's registration by its family, once it went through. The name is read from the registration's answer (RFC 7591
+ * returns the client metadata it kept), so a refused or malformed request is never read.
+ */
 export const countRegistration: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
-	if (!c.env.METRICS) return next();
-	const sent = (await c.req.raw
+	await next();
+	if (!c.env.METRICS || !c.res.ok) return;
+	const kept = (await c.res
 		.clone()
 		.json()
 		.catch(() => null)) as { client_name?: unknown } | null;
-	await next();
-	if (c.res.ok) count(c.env, { event: "client_registered", family: clientFamily(sent?.client_name) });
+	count(c.env, { event: "client_registered", family: clientFamily(kept?.client_name) });
 };

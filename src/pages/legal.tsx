@@ -72,7 +72,7 @@ export function Privacy(props: { env: Env }) {
 						<p>
 							Our server adds to a few totals as things happen: an agent registered, by the kind of app it says it is; an account made, by how you signed in; a
 							mailbox connected, by its kind; an access level given; a tool called, by name and how it ended. A total names none of these: you, your account, an
-							agent, a mailbox, an address, an id, your IP address or any mail. They are kept in Cloudflare Analytics Engine.
+							agent, a mailbox, an address, an id, your IP address or any mail. Kept 90 days in Cloudflare Analytics Engine.
 						</p>
 					</>
 				) : null}

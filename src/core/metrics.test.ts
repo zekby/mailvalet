@@ -19,6 +19,12 @@ test("clientFamily puts a registration's name in a known family or other, never 
 	expect(clientFamily("Visual Studio Code")).toBe("vscode");
 	expect(clientFamily("Cursor")).toBe("cursor");
 	expect(clientFamily("MCP Inspector")).toBe("inspector");
+	expect(clientFamily("OpenAI Codex")).toBe("codex");
+	expect(clientFamily("Roo Code")).toBe("roo-code");
+	expect(clientFamily("roo_code")).toBe("roo-code");
+	expect(clientFamily("Cline")).toBe("cline");
+	expect(clientFamily("Mailroom")).toBe("other");
+	expect(clientFamily("decline")).toBe("other");
 	expect(clientFamily("Dana's private tool for me@example.com")).toBe("other");
 	expect(clientFamily(undefined)).toBe("other");
 	expect(clientFamily(42)).toBe("other");
@@ -41,18 +47,20 @@ test("count does nothing without the binding and never throws", () => {
 	expect(metrics.points).toEqual([{ indexes: ["mailbox_connected"], blobs: ["mailbox_connected", "imap", "microsoft"], doubles: [1] }]);
 });
 
-test("a registration is counted by family once it went through, and only then", async () => {
+test("a registration is counted by the name its answer kept, once it went through, and only then", async () => {
 	const metrics = recorder();
 	const app = new Hono<{ Bindings: Env }>();
 	app.post("/register", countRegistration, async (c) => {
-		const body = (await c.req.json()) as { ok?: boolean };
-		return c.json({}, body.ok ? 201 : 400);
+		const body = (await c.req.json().catch(() => ({}))) as { ok?: boolean; kept?: string };
+		return body.ok ? c.json({ client_id: "c1", client_name: body.kept }, 201) : c.json({ error: "invalid_client_metadata" }, 400);
 	});
-	const post = (body: Record<string, unknown>, env: Partial<Env>) => app.request("/register", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }, env);
-	expect((await post({ ok: true, client_name: "Cursor" }, { METRICS: metrics })).status).toBe(201);
-	expect((await post({ ok: false, client_name: "Cursor" }, { METRICS: metrics })).status).toBe(400);
-	expect((await post({ ok: true, client_name: "Someone's own app" }, { METRICS: metrics })).status).toBe(201);
-	expect((await post({ ok: true, client_name: "Cursor" }, {})).status).toBe(201);
+	const post = (body: string, env: Partial<Env>) => app.request("/register", { method: "POST", body, headers: { "content-type": "application/json" } }, env);
+	const sent = (fields: Record<string, unknown>) => JSON.stringify(fields);
+	expect((await post(sent({ ok: true, client_name: "Someone's app", kept: "Cursor" }), { METRICS: metrics })).status).toBe(201);
+	expect((await post(sent({ ok: false, client_name: "Cursor", kept: "Cursor" }), { METRICS: metrics })).status).toBe(400);
+	expect((await post(sent({ ok: true, client_name: "Cursor" }), { METRICS: metrics })).status).toBe(201);
+	expect((await post("{not json", { METRICS: metrics })).status).toBe(400);
+	expect((await post(sent({ ok: true, kept: "Cursor" }), {})).status).toBe(201);
 	expect(metrics.points.map((point) => point.blobs?.[1])).toEqual(["cursor", "other"]);
 });
 
