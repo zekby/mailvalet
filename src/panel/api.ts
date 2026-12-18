@@ -24,6 +24,8 @@ import { mailboxRoutes } from "./routes/mailboxes.ts";
 import { countsOf } from "./queries/counts.ts";
 import { body, NOT_FOUND, type PanelEnv, refuse } from "./routes/http.ts";
 import { managerRoutes } from "./routes/managers.ts";
+import { telegramRoutes } from "./routes/telegram.ts";
+import { telegramState } from "../telegram/link.ts";
 import type { PanelState } from "./types.ts";
 
 const PAUSE = z.object({ paused: z.boolean() });
@@ -42,11 +44,12 @@ export const panelApi = new Hono<PanelEnv>()
 	.route("/", askRoutes)
 	.route("/", activityRoutes)
 	.route("/", managerRoutes)
+	.route("/", telegramRoutes)
 	.get("/state", async (c) => {
 		const user = c.get("user");
 		const now = nowSeconds();
 		const db = c.env.DB;
-		const [counts, paused, usage, waiting, linked] = await Promise.all([countsOf(db, user.id, now), isPaused(db, user.id), callsToday(c.env, user.id, now), waitingCount(db, user.id, now), linkedProviders(db, user.id)]);
+		const [counts, paused, usage, waiting, linked, telegram] = await Promise.all([countsOf(db, user.id, now), isPaused(db, user.id), callsToday(c.env, user.id, now), waitingCount(db, user.id, now), linkedProviders(db, user.id), telegramState(c.env, user.id)]);
 		const state: PanelState = {
 			me: { email: user.email },
 			signIn: providersOn(c.env).map((provider) => ({ provider, linked: linked.includes(provider) })),
@@ -57,6 +60,7 @@ export const panelApi = new Hono<PanelEnv>()
 			waiting,
 			mcpUrl: `${c.env.PUBLIC_URL}/mcp`,
 			noticesByMail: mailOn(c.env),
+			telegram,
 			limits: { mailboxes: MAILBOXES_MAX, keyAgents: KEY_AGENTS_MAX, sendsPerDay: SEND_PER_DAY, askDays: ASK_DAYS, activityDays: ACTIVITY_DAYS },
 		};
 		return c.json(state);

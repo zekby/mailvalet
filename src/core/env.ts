@@ -46,6 +46,8 @@ export type Env = {
 	MICROSOFT_MAIL_CLIENT_SECRET?: string;
 	/** The Microsoft tenant id a copy's app is registered in, for a single-tenant app. Unset: `common`, any work or personal account. */
 	MICROSOFT_MAIL_TENANT?: string;
+	/** The Telegram bot this copy talks through (src/telegram/README.md), from BotFather. Unset, or PUBLIC_URL not https: no Telegram. */
+	TELEGRAM_BOT_TOKEN?: string;
 	/** Where failures of the Cloudflare Worker are reported (src/core/logs.ts); the standalone server only logs them. A DSN only lets a sender add reports, so it is not a secret. Unset: no reports. */
 	SENTRY_DSN?: string;
 	/** The deployed version (wrangler.jsonc `version_metadata`), named in each report. */

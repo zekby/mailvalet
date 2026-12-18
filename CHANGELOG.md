@@ -11,12 +11,13 @@ All notable changes to Mailvalet are documented here. Upgrade a self-hosted copy
 - A grant editor preset narrows a mailbox grant to one alias (recipient and From rules). It is a preset, not an inbox.
 - Event cursors given to agents are sealed with `TOKEN_KEY`.
 - Migration `0002_addresses.sql`: `mailbox.via_id`, `folder_id`, `accept`, the `mailbox_seen` view and `gate_delivery`.
+- Telegram (`src/telegram/`): link a chat from Settings with a one-use link or QR code. Sends waiting are told there by agent and mailbox name, and Decline works at once. Approve in Telegram is off until turned on with a recent sign-in; then Show draft reads the draft from the mail server, and Send it counts only from that message for 10 minutes. Every send's message is edited down to how it ended. `/status`, `/waiting`, `/pause`, `/resume`, `/lock` (pause and sign out every browser), `/stop`. Alerts: a mailbox to connect again, a new browser sign-in, a manager's change. A notice goes by Telegram when the chat takes it, by email otherwise. One new secret, `TELEGRAM_BOT_TOKEN` (`bun run telegram`, or a step of `bun run setup`); the webhook secret is derived from `TOKEN_KEY`. Migration `0003_telegram.sql`.
 - Inbox domains (`src/domains/`): a person adds a domain in the panel and proves it with a `_mailvalet` TXT record, checked over DNS over HTTPS; Cloudflare's MX makes it ready to receive and send. A proof gone for 3 days lapses the domain; a second person takes it only once the first person's record is gone. `INBOX_DOMAINS` (optional) shares domains with everyone on the copy: 5 inboxes a person, reserved local parts, a removed address never given again, answers only to a mail's verified sender, one recipient a mail and 20 a day. `GATE_DOMAINS` is gone; an inbox without a binding holds nothing, so make inboxes made under it again.
 - Agent inboxes can be paused (mail turned away, nothing sent) and moved to another landing mailbox. Inbound mail is also capped an hour per person (5000) and per domain (10000); an own domain's mail goes to at most 10 recipients. `INBOX_PROVISIONING=off` and `INBOX_SENDING=off` stop new domains and inboxes, and inbox sending.
 - Panel API: `/domains` (list, add, read, check, remove); `/inboxes` changes take a pause and a landing mailbox.
 - Grant rule `send.senderOnly`: answers only to the verified sender of the answered mail.
 - CI bundles mailauth, resend, standardwebhooks and papaparse as a Worker and runs them in workerd (`scripts/compat/check.ts`).
-- Migration `0003_domains.sql`: `inbox_domain`, `domain_claim`, `inbox_binding`, `inbox_reservation`, `domain_operation`.
+- Migration `0004_domains.sql`: `inbox_domain`, `domain_claim`, `inbox_binding`, `inbox_reservation`, `domain_operation`.
 
 ## 0.1.0
 

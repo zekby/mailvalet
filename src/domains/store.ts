@@ -1,4 +1,4 @@
-// A person's own domains (`inbox_domain`, `domain_claim`, migrations/0003_domains.sql): adding one, reading them, removing one. The
+// A person's own domains (`inbox_domain`, `domain_claim`, migrations/0004_domains.sql): adding one, reading them, removing one. The
 // DNS check that proves and keeps one is check.ts. Only in the browser (src/panel/routes/domains.ts): no tool changes a domain.
 import { randomId } from "../core/crypto.ts";
 import { DAY_SECONDS, type Env } from "../core/env.ts";

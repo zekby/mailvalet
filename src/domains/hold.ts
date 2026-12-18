@@ -1,4 +1,4 @@
-// Whether an agent inbox holds now: the binding it was made with (`inbox_binding`, migrations/0003_domains.sql), read beside the
+// Whether an agent inbox holds now: the binding it was made with (`inbox_binding`, migrations/0004_domains.sql), read beside the
 // inbox each time. Making an inbox, each delivery (src/gate/receive.ts) and each agent call (src/grants/store.ts) ask here, so a
 // domain that lapses, is removed or leaves INBOX_DOMAINS closes its inboxes at the next mail or call.
 import type { Env } from "../core/env.ts";

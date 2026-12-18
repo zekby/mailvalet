@@ -1,21 +1,32 @@
-// Tells the person by email that a send waits for their yes. The notice names the agent and the mailbox, never the mail.
+// Tells the person that a send waits for their yes, in one place: their Telegram chat when it takes the notice (src/telegram/),
+// by email otherwise. The notice names the agent and the mailbox, never the mail. It goes after the agent's answer.
 import { mayTry } from "../guards/attempts.ts";
 import type { Env } from "../core/env.ts";
 import { later } from "../core/later.ts";
 import { logFailure } from "../core/logs.ts";
 import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
+import { tellAsk } from "../telegram/asks.ts";
+import type { Ask } from "./store.ts";
 
-/** Notices one person gets an hour; more asks wait in the panel without another mail. */
+/** Emails one person gets an hour; more asks wait in the panel without another mail. */
 const NOTICES_AN_HOUR = 3;
 
-export async function noticeAsk(env: Env, userId: string, clientId: string, mailbox: string, now: number, send: Transport | null = mailOn(env) ? smtp(env) : null): Promise<void> {
-	if (!send || !(await mayTry(env.DB, `ask-notice:${userId}`, NOTICES_AN_HOUR, now))) return;
-	const row = await env.DB.prepare(`SELECT u.email, (SELECT name FROM oauthClient WHERE "clientId" = ?2) AS agent FROM "user" u WHERE u.id = ?1`).bind(userId, clientId).first<{ email: string; agent: string | null }>();
+async function mailAsk(env: Env, ask: Ask, mailbox: string, now: number, send: Transport): Promise<void> {
+	if (!(await mayTry(env.DB, `ask-notice:${ask.userId}`, NOTICES_AN_HOUR, now))) return;
+	const row = await env.DB.prepare(`SELECT u.email, (SELECT name FROM oauthClient WHERE "clientId" = ?2) AS agent FROM "user" u WHERE u.id = ?1`).bind(ask.userId, ask.clientId).first<{ email: string; agent: string | null }>();
 	if (!row) return;
 	const mail = notice(row.email, "An agent asks to send a mail", [
 		`${row.agent ?? "An agent"} wrote a mail from ${mailbox} and asks to send it.`,
 		`Read it and say yes or no: ${env.PUBLIC_URL}/panel/approvals`,
 		"Nothing is sent until you say yes.",
 	]);
-	await later(send(mail).catch((error: unknown) => logFailure("ask_notice_failed", error)));
+	await send(mail);
+}
+
+export async function noticeAsk(env: Env, ask: Ask, mailbox: string, now: number, send: Transport | null = mailOn(env) ? smtp(env) : null): Promise<void> {
+	const tell = async (): Promise<void> => {
+		if (await tellAsk(env, ask, now)) return;
+		if (send) await mailAsk(env, ask, mailbox, now, send);
+	};
+	await later(tell().catch((error: unknown) => logFailure("ask_notice_failed", error)));
 }

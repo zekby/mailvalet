@@ -37,8 +37,9 @@
 	// More may be added: SENTRY_DSN (error reports, src/core/logs.ts), DAILY_CALLS and DAILY_CALLS_ALL (src/guards/quota.ts), and
 	// for agent inboxes INBOX_DOMAINS (shared domains), INBOX_PROVISIONING and INBOX_SENDING (`off` stops them; src/domains/names.ts).
 	// Secrets are never here (.dev.vars.example names them): TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, and
-	// {GOOGLE,GITHUB}_CLIENT_{ID,SECRET} for sign-in with those accounts, and {GOOGLE,MICROSOFT}_MAIL_CLIENT_{ID,SECRET} with
-	// MICROSOFT_MAIL_TENANT for connecting mailboxes by signing in there (docs/mailbox-sign-in.md).
+	// {GOOGLE,GITHUB}_CLIENT_{ID,SECRET} for sign-in with those accounts, {GOOGLE,MICROSOFT}_MAIL_CLIENT_{ID,SECRET} with
+	// MICROSOFT_MAIL_TENANT for connecting mailboxes by signing in there (docs/mailbox-sign-in.md), and TELEGRAM_BOT_TOKEN for a
+	// Telegram bot (bun run telegram, src/telegram/README.md).
 	"vars": {
 		"PUBLIC_URL": "",
 		"CONTACT_EMAIL": "",

@@ -4,6 +4,7 @@ import { ASK_DAYS } from "../asks/store.ts";
 import { CODE_MINUTES, CODE_TRIES } from "../auth/auth.ts";
 import type { Env } from "../core/env.ts";
 import { LINK_MINUTES } from "../mail/files.ts";
+import { SHOWN_MINUTES } from "../telegram/facts.ts";
 import { Article } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
 import { LEVEL_TEXT, SOURCE_URL } from "./ui/site.ts";
@@ -70,6 +71,10 @@ export function Security(props: { env: Env }) {
 					<li>
 						Under Ask first, a send waits for your yes in the panel. You read the draft fresh from your mailbox. Your yes moves the send on in one database step, so
 						answering twice sends once. A send nobody answers ends after {ASK_DAYS} days.
+					</li>
+					<li>
+						In Telegram, a message names the agent and mailbox only and cannot be forwarded. A yes there is off until you turn it on after a recent sign-in.
+						Then Show draft reads the draft fresh, and its Send it counts for {SHOWN_MINUTES} minutes. /pause stops every agent; /lock also signs you out.
 					</li>
 				</ul>
 

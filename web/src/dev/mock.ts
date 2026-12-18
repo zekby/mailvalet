@@ -14,6 +14,7 @@ import { empty, gone, json, refuse } from "./mock-http.ts"
 import { inboxAnswer } from "./mock-inboxes.ts"
 import { activityCounts, agentPage, agentsPage, asksPage, callsOf, counts, grantPage, grantsPage, mailboxesPage, names } from "./mock-lists.ts"
 import { overview } from "./mock-report.ts"
+import { telegramAnswer, telegramState } from "./mock-telegram.ts"
 
 const PAGE = 100
 
@@ -38,6 +39,7 @@ function state(): PanelState {
     waiting: asks.filter((ask) => ask.state === "waiting").length,
     mcpUrl: "https://mailvalet.example.com/mcp",
     noticesByMail: true,
+    telegram: telegramState(),
     limits: { mailboxes: MAILBOXES_MAX, keyAgents: KEY_AGENTS_MAX, sendsPerDay: SEND_PER_DAY, askDays: ASK_DAYS, activityDays: ACTIVITY_DAYS },
   }
 }
@@ -123,7 +125,7 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   let match: RegExpMatchArray | null
   if (method === "GET" && path === "/state") return json(state())
   if (method === "GET" && (match = path.match(/^\/names\/(agents|mailboxes)$/))) return json(names(match[1]!, query))
-  const listed = mailboxAnswer(method, path, query, body) ?? inboxAnswer(method, path, body) ?? agentAnswer(method, path, query, body)
+  const listed = mailboxAnswer(method, path, query, body) ?? inboxAnswer(method, path, body) ?? agentAnswer(method, path, query, body) ?? telegramAnswer(method, path, body)
   if (listed) return listed
   if (method === "GET" && path === "/asks") return json(asksPage(query))
   if (method === "POST" && (match = path.match(/^\/asks\/([^/]+)$/))) {

@@ -57,7 +57,7 @@ export const sendMail = boxTool({
 			const held = await holdSend(env.DB, { userId: caller.userId, clientId: caller.clientId, mailboxId: box.id, emailId: args.draft }, now);
 			if (!held) throw new Limit(NO_DRAFT);
 			const { ask, made } = held;
-			if (made) await noticeAsk(env, caller.userId, caller.clientId, box.address, now);
+			if (made) await noticeAsk(env, ask, box.address, now);
 			return askAnswer(ask, approvals);
 		}
 		const fresh = await ctx.again();

@@ -5,6 +5,7 @@ One Cloudflare Worker and one D1 database between AI agents (MCP clients) and a 
 ```
 agent (MCP client) --HTTPS /mcp--> Worker --JMAP, or IMAP and SMTP over TLS--> the person's mail server
 person (browser)   --/panel------> Worker --D1: who may reach which mailbox, and what each agent did
+person (Telegram)  --/telegram/webhook--> Worker --Bot API--> the person's chat
 sender --SMTP--> Email Routing --email()--> gate --> a connected mailbox's folder (agent inboxes)
 ```
 
@@ -20,16 +21,17 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/guards/` | Abuse `limits.ts`, `attempts.ts`, daily call `quota.ts`, daily `sweep.ts`. |
 | `src/mcp/` | `POST /mcp` (`route.ts`), `server.ts`, call gate (`call.ts`), MCP Tasks (`tasks.ts`), `activity.ts`. |
 | `src/tools/` | The 8 tools (`README.md`: answer names). `kit.ts` is the contract; `view.ts` checks every read against the grant. |
-| `src/manage/` | `POST /mcp/manage`: a manager's 11 tools on agents, access, waiting sends, the record (`README.md`). No mail tool. |
+| `src/manage/` | `POST /mcp/manage`: a manager's 11 tools (`README.md`). No mail tool. |
 | `src/grants/` | Permission `rules.ts` (pure) and D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
 | `src/mail/` | Neutral `server.ts`, `model.ts`, DMARC `verified.ts`, `send.ts`, `drafts.ts`, `sending.ts`, send `slots.ts`, `files.ts`. |
 | `src/jmap/` | Mail server over JMAP. |
 | `src/imap/` | Mail server over IMAP and SMTP, loaded when needed. Mail id: folder, UIDVALIDITY, UID (`ids.ts`). |
-| `src/mailboxes/` | `discover.ts`, `connect.ts`, provider sign-in `oauth/`, a domain's host (`providers.ts`, `provider.ts`), `store.ts`, `reconnect.ts`. |
+| `src/mailboxes/` | `discover.ts`, `connect.ts`, provider sign-in `oauth/`, hosts (`providers.ts`, `provider.ts`), `store.ts`, `reconnect.ts`. |
 | `src/asks/` | Sends waiting for a yes (`store.ts`, `run.ts`, `tasks.ts`). |
 | `src/events/` | MCP Events: polled `received.ts`, webhooks (`hooks.ts`, `watch.ts`). |
 | `src/gate/` | Agent inboxes (`README.md`). |
 | `src/domains/` | Own (proven in DNS) and shared inbox domains (`README.md`). |
+| `src/telegram/` | The person's Telegram chat (`README.md`). |
 | `src/files/` | `get_attachment` readers, loaded on use: `pdf.ts` (`unpdf`), `image.ts` (header), `invite.ts` (`ical.js`). |
 | `src/text/` | `clean.ts`, `hidden.ts`, `invisible.ts`, `fence.ts`, sign-in `codes.ts`, draft `markdown.ts`. |
 | `src/panel/` | Panel API (`api.ts`, `types.ts`), `routes/`, D1 `queries/`. The app is `web/`. |
@@ -112,6 +114,7 @@ Sender rules need a trusted authserv-id for the login host; `TRUSTED_AUTHSERV_ID
 | `hook`, `watch`, `hook_retry` | Webhooks (sealed URL and secret), folder cursors, retry mail ids. |
 | `activity` | Each call and event: agent, mailbox, tool, outcome, mail ids/counts, refusal words, shield counts. 30 days. |
 | `setting` | Pause switch. |
+| `telegram_*` | Chat id and switches, link hash, message ids. |
 | `usage_day`, `attempt`, `call_limit` | Daily/hourly counters, per-person call overrides. |
 | `session` | Sessions. No IP address, no browser. |
 
@@ -124,7 +127,7 @@ Calls are counted per person and globally (`src/guards/quota.ts`), stopping past
 `wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. What a copy is told about itself:
 
 - `vars`: `PUBLIC_URL` (its address, never read from a request), `CONTACT_EMAIL`, `MAIL_FROM`, `SMTP_HOST`, `OPERATOR`; `PDF_TEXT=off`: PDFs as links (Workers Free); `INBOX_DOMAINS`, `INBOX_PROVISIONING`, `INBOX_SENDING`.
-- Worker secrets: `TOKEN_KEY`, `AUTH_SECRET`, `SIGN_IN_ALLOW` (unset: nobody signs in), `SMTP_PASSWORD`, sign-in client values, and mailbox sign-in ones (`docs/mailbox-sign-in.md`).
+- Worker secrets: `TOKEN_KEY`, `AUTH_SECRET`, `SIGN_IN_ALLOW` (unset: nobody signs in), `SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`, sign-in client values, and mailbox sign-in ones (`docs/mailbox-sign-in.md`).
 
 Without valid `PUBLIC_URL`, `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503.
 

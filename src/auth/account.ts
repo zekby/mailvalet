@@ -15,6 +15,14 @@ export async function setPaused(db: D1Database, userId: string, paused: boolean,
 		.run();
 }
 
+/** Pauses every agent and ends every browser session of the person, at once: what /lock does from their phone (src/telegram/). */
+export async function lockAccount(db: D1Database, userId: string, now: number): Promise<void> {
+	await db.batch([
+		db.prepare("INSERT INTO setting (user_id, paused_at) VALUES (?1, ?2) ON CONFLICT (user_id) DO UPDATE SET paused_at = coalesce(setting.paused_at, excluded.paused_at)").bind(userId, now),
+		db.prepare(`DELETE FROM "session" WHERE "userId" = ?1`).bind(userId),
+	]);
+}
+
 /** The providers whose account signs the person in, besides a code to their address. */
 export async function linkedProviders(db: D1Database, userId: string): Promise<string[]> {
 	const { results } = await db.prepare(`SELECT DISTINCT "providerId" AS provider FROM account WHERE "userId" = ?1`).bind(userId).all<{ provider: string }>();

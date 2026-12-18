@@ -21,9 +21,12 @@ import type { AGENTS_QUERY, GRANT, GRANTS_QUERY, NEW_AGENT } from "./routes/agen
 import type { ANSWER, ASKS_QUERY } from "./routes/asks.ts";
 import type { CONNECT, MAILBOXES_QUERY, NAMES_QUERY, SIGN_IN } from "./routes/mailboxes.ts";
 import type { NEW_MANAGER } from "./routes/managers.ts";
+import type { SWITCHES } from "./routes/telegram.ts";
+import type { DraftView } from "../asks/drafts.ts";
+import type { TelegramState } from "../telegram/link.ts";
 
 export type * from "./types-inboxes.ts";
-export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind };
+export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
 
 /** Seconds since 1970, as every time in the contract. */
 export type Seconds = number;
@@ -45,6 +48,7 @@ export type PanelState = {
 	mcpUrl: string;
 	/** Whether Mailvalet emails the person when a send waits. */
 	noticesByMail: boolean;
+	telegram: TelegramState;
 	limits: { mailboxes: number; keyAgents: number; sendsPerDay: number; askDays: number; activityDays: number };
 };
 
@@ -82,7 +86,7 @@ export type ConnectError = "bad_input" | "bad_server" | "no_server" | "no_smtp" 
  */
 export type SignInBody = z.input<typeof SIGN_IN>;
 export type SignInStart = { url: string };
-/** `denied`: the person did not give the access asked for. `expired`: the sign-in took too long or was not this browser's. `wrong_account`: the mail server did not take the sign-in for this address. `taken`: the account signed in with is another of the person's mailboxes than the one connected again. */
+/** `denied`: access not given. `expired`: too slow, or not this browser's. `wrong_account`: the mail server did not take it for this address. `taken`: it is another of the person's mailboxes than the one connected again. */
 export type SignInError = "denied" | "expired" | "wrong_account" | "no_smtp" | "unreachable" | "too_many" | "taken";
 
 /** GET /provider?domain=: who hosts the domain's mail, found by its name and the servers its DNS names; null when unknown. */
@@ -108,8 +112,7 @@ export type AskView = {
 	decidedAt: Seconds | null;
 	expiresAt: Seconds;
 	/** The draft as it is in the mailbox now, for a waiting ask; null when the mail server did not give it. */
-	/** `cut`: the text is longer than what is shown. */
-	mail: { from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; cut: boolean; files: string[] } | null;
+	mail: DraftView | null;
 };
 
 /** GET /asks: one page of the sends. `counts`: of that agent and mailbox, by kind. */
@@ -135,7 +138,7 @@ export type ActivityView = {
 	/** Of a manager's call: the agent it was about, by name. */
 	about?: string;
 };
-/** `next`: pass as `?before=` for older rows; null at the end. */
+/** `next`: `?before=` for older rows; null at the end. */
 export type ActivityFilter = z.input<typeof ACTIVITY_FILTER>;
 export type ActivityPage = { rows: ActivityView[]; next: number | null };
 
@@ -156,6 +159,10 @@ export type Overview = Pick<Counted, "byDay" | "ended" | "ms" | "waitingSince" |
 export type Managers = { rows: ManagerRow[]; max: number; mcpUrl: string };
 /** POST /managers answers NewManager: the key is answered this once and kept nowhere. DELETE /managers/:id ends its key at once. */
 export type NewManagerBody = z.input<typeof NEW_MANAGER>;
+
+/** POST /telegram/link: a one-use link to the bot. PUT /telegram: the switches given. */
+export type TelegramLink = { link: string; minutes: number };
+export type SwitchesBody = z.input<typeof SWITCHES>;
 
 /** Every refusal of the API: a code the app switches on and a sentence it can show. */
 export type ApiError = { error: string; said: string; servers?: string[] };

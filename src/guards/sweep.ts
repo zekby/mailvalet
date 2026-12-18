@@ -1,8 +1,8 @@
 // The daily sweep (wrangler.jsonc `triggers`): every row that only time makes stale goes here, once a day, instead of on each call.
 // Agents that registered themselves and were never let in (registration is open to anyone, so a script could fill the table), users
 // no one can sign in as, grants past their end time, call records and drafts past ACTIVITY_DAYS, the counters of past days and
-// hours, webhooks that ended, the gate's record of recent deliveries, domain checks past ACTIVITY_DAYS, and domains never proven
-// whose claim ended that long ago.
+// hours, webhooks that ended, the gate's record of recent deliveries, Telegram links never used, domain checks past ACTIVITY_DAYS,
+// and domains never proven whose claim ended that long ago.
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { DAY_SECONDS, dayString } from "../core/env.ts";
 import { expiredGrant } from "../grants/store.ts";
@@ -56,6 +56,7 @@ export async function sweep(db: D1Database, now: number): Promise<Swept> {
 		// A send counts for 24 hours (src/mail/slots.ts).
 		db.prepare("DELETE FROM send_slot WHERE at < ?1").bind(now - SLOT_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM gate_delivery WHERE at < ?1").bind(now - DELIVERY_KEEP_DAYS * DAY_SECONDS),
+		db.prepare("DELETE FROM telegram_link WHERE expires_at <= ?1").bind(now),
 		db.prepare("DELETE FROM domain_operation WHERE at < ?1").bind(recordsBefore),
 		db.prepare("DELETE FROM inbox_domain WHERE ownership = 'pending' AND id IN (SELECT domain_id FROM domain_claim WHERE expires_at < ?1)").bind(recordsBefore),
 	]);
