@@ -49,14 +49,18 @@ async function release(db: D1Database, id: string, lock: string): Promise<void> 
 	await db.prepare("UPDATE ask SET edit_lock = NULL, edit_until = NULL WHERE id = ?1 AND edit_lock = ?2").bind(id, lock).run();
 }
 
-/** Moves the send and its draft record to `newId` in one batch, only while this edit still holds the waiting send. */
+/**
+ * Moves the send and its draft record to `newId` in one batch, only while this edit still holds the waiting send. The old id stays
+ * an alias of the send. The new `revision` lands with the lock's release, so a yes in the chat for the draft shown before fails.
+ */
 async function moveTo(db: D1Database, ask: Ask, lock: string, newId: string): Promise<boolean> {
 	const [moved] = await db.batch<{ id: string }>([
 		db
-			.prepare(
-				"UPDATE ask SET email_id = ?3, first_email_id = coalesce(first_email_id, email_id), revision = revision + 1, edit_lock = NULL, edit_until = NULL WHERE id = ?1 AND edit_lock = ?2 AND state = 'waiting' AND email_id = ?4 RETURNING id",
-			)
+			.prepare("UPDATE ask SET email_id = ?3, revision = revision + 1, edit_lock = NULL, edit_until = NULL WHERE id = ?1 AND edit_lock = ?2 AND state = 'waiting' AND email_id = ?4 RETURNING id")
 			.bind(ask.id, lock, newId, ask.emailId),
+		db
+			.prepare("INSERT INTO ask_alias (mailbox_id, email_id, ask_id) SELECT ?1, ?2, ?4 WHERE EXISTS (SELECT 1 FROM ask WHERE id = ?4 AND email_id = ?3) ON CONFLICT DO NOTHING")
+			.bind(ask.mailboxId, ask.emailId, newId, ask.id),
 		db.prepare("UPDATE draft SET email_id = ?3 WHERE mailbox_id = ?1 AND email_id = ?2 AND EXISTS (SELECT 1 FROM ask WHERE id = ?4 AND email_id = ?3)").bind(ask.mailboxId, ask.emailId, newId, ask.id),
 	]);
 	return (moved?.results.length ?? 0) > 0;

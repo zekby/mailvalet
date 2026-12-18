@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 import { NOW, type Rig, rig, USER } from "../testing/mcp.ts";
 import { editDraft, HOLD_SECONDS } from "./edit.ts";
 import { runAsk } from "./run.ts";
-import { type Ask, asksOf, decide } from "./store.ts";
+import { type Ask, askOfDraft, asksOf, decide, dropWaiting } from "./store.ts";
 
 let restore: (() => void) | null = null;
 afterEach(() => {
@@ -52,6 +52,24 @@ test("an edit writes the draft again with its people and thread, moves the send 
 	expect(yes?.emailId).toBe(moved.emailId);
 	expect(await runAsk(r.env, yes as Ask, NOW)).toEqual({ state: "sent", reason: null });
 	expect(r.jmap.sent.map((one) => one.emailId)).toEqual([moved.emailId]);
+});
+
+test("after edits A -> B -> C, every draft id the agent was answered with still finds the send, and dropping it by one drops all", async () => {
+	const r = await rig("ask");
+	const { draft: a, ask } = await waiting(r, { to: ["ada@there.example"], subject: "Hi", body: "One" });
+	await editDraft(r.env, USER, ask.id, { revision: 0, subject: "Two", text: "Two" }, NOW);
+	const b = (await only(r)).emailId;
+	await editDraft(r.env, USER, ask.id, { revision: 1, subject: "Three", text: "Three" }, NOW);
+	const c = (await only(r)).emailId;
+	expect(new Set([a, b, c]).size).toBe(3);
+	for (const id of [a, b, c]) {
+		expect((await askOfDraft(r.db, ask.mailboxId, id, ask.clientId))?.id).toBe(ask.id);
+		expect(await r.call("send_mail", { mailbox: r.mailbox, draft: id })).toMatchObject({ draft: c, state: "waiting_for_person" });
+	}
+	expect(r.db.sqlite.prepare("SELECT email_id AS id FROM ask_alias ORDER BY rowid").all()).toEqual([{ id: a }, { id: b }]);
+	await dropWaiting(r.db, ask.mailboxId, b);
+	expect(await asksOf(r.db, USER)).toEqual([]);
+	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM ask_alias").get()).toEqual({ n: 0 });
 });
 
 test("a draft's files go with it into the new draft", async () => {

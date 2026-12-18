@@ -48,6 +48,7 @@ export const SAY = {
 	showFirst: "Show the draft first, then say yes.",
 	shownOld: "The draft was shown too long ago. Show it again first.",
 	notNewest: "This message is out of date. Use the newest message for this send, or /waiting.",
+	changed: "The draft was changed in the panel just now. Show it again.",
 	pausedYes: "Agents are paused, so nothing is sent. /resume first, then say yes again.",
 	unreadable: "The mail server did not give the draft. Try again, or answer in the panel.",
 	hideFailed: "Telegram did not update the message. Try again.",

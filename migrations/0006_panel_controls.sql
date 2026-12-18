@@ -15,8 +15,19 @@ CREATE TABLE notify_setting (
 
 -- A waiting send's draft the person changes in the panel. `revision` grows with each change, so an edit made from an older view
 -- is refused. `edit_lock` and `edit_until` hold the send for one edit at a time; a yes waits until the edit ends or its hold runs
--- out. `first_email_id`: the draft id the agent asked with, so send_mail still finds its send after the draft was replaced.
+-- out.
 ALTER TABLE ask ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE ask ADD COLUMN edit_lock TEXT;
 ALTER TABLE ask ADD COLUMN edit_until INTEGER;
-ALTER TABLE ask ADD COLUMN first_email_id TEXT;
+
+-- Each draft id a send had before the person changed its draft, so send_mail still finds the send under every id it answered with.
+CREATE TABLE ask_alias (
+	mailbox_id TEXT NOT NULL,
+	email_id TEXT NOT NULL,
+	ask_id TEXT NOT NULL REFERENCES ask(id) ON DELETE CASCADE,
+	PRIMARY KEY (mailbox_id, email_id)
+);
+CREATE INDEX ask_alias_ask ON ask_alias (ask_id);
+
+-- The `revision` of the draft shown in the chat (src/telegram/asks.ts): a yes there counts only while the send is still at it.
+ALTER TABLE telegram_message ADD COLUMN shown_revision INTEGER;

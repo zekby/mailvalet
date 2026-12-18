@@ -46,27 +46,30 @@ function Kept({ mail }: { mail: DraftView }) {
   )
 }
 
+/** The draft as the dialog opened on it: the edit names this revision, so one saved elsewhere since is refused as stale. */
+type Opened = { revision: number; subject: string; text: string }
+
 export function EditDraft({ ask, disabled }: { ask: AskView; disabled: boolean }) {
-  const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState<Opened | null>(null)
   const [subject, setSubject] = useState("")
   const [text, setText] = useState("")
   const edit = useEditDraft()
   const mail = ask.mail
   if (!mail) return null
   const change = (next: boolean) => {
-    setOpen(next)
+    setOpened(next ? { revision: ask.revision, subject: mail.subject, text: mail.text } : null)
     if (!next) return
     setSubject(mail.subject)
     setText(mail.text)
     edit.reset()
   }
-  const same = subject.trim() === mail.subject && text === mail.text
+  const same = opened !== null && subject.trim() === opened.subject && text === opened.text
   return (
     <>
       <Button size="lg" variant="outline" onClick={() => change(true)} disabled={disabled || mail.cut} title={mail.cut ? "Too long to change here. Change it in your mail app." : undefined}>
         <PencilIcon /> Edit
       </Button>
-      <Dialog open={open} onOpenChange={change}>
+      <Dialog open={opened !== null} onOpenChange={change}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Edit the draft</DialogTitle>
@@ -76,11 +79,12 @@ export function EditDraft({ ask, disabled }: { ask: AskView; disabled: boolean }
           <form
             onSubmit={(event) => {
               event.preventDefault()
+              if (!opened) return
               edit.mutate(
-                { id: ask.id, revision: ask.revision, subject: subject.trim(), text },
+                { id: ask.id, revision: opened.revision, subject: subject.trim(), text },
                 {
                   onSuccess: () => {
-                    setOpen(false)
+                    setOpened(null)
                     toast.add({ type: "success", title: "Draft saved", description: "Read it once more, then approve or decline." })
                   },
                 },
