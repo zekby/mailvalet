@@ -8,13 +8,14 @@ import type { Env } from "../core/env.ts";
 import { Tally } from "../core/shield.ts";
 import { MailServerError } from "../mail/server.ts";
 import { needsReconnect } from "../mailboxes/reconnect.ts";
-import { withServer } from "../mailboxes/store.ts";
+import { withServer } from "../mailboxes/open.ts";
 import { stateOf } from "../mcp/call.ts";
 import { countCall } from "../guards/quota.ts";
 import { type Caller, Limit } from "../tools/kit.ts";
 import { RECONNECT } from "../tools/mailboxes.ts";
 import { folderNamed, needsHeaders } from "../tools/view.ts";
 import { type Args, eventsOf, INBOX, type MailEvent, readableBox, RECEIVED } from "./model.ts";
+import { newsWithin } from "./room.ts";
 
 /** How often an agent that follows the hint asks: each poll is a call of the person's day (src/guards/quota.ts) and a look into their mail server. */
 export const NEXT_POLL_MS = 120_000;
@@ -57,12 +58,14 @@ export async function receivedSince(env: Env, caller: Caller, now: number, args:
 	if (cursor !== null && cursor.length > CURSOR_MAX) throw new EventsError("invalidParams", NO_CURSOR);
 	const started = Date.now();
 	try {
-		return await withServer(env, box, async (server) => {
+		return await withServer(env, box, async (server, room) => {
 			const shape = await server.shape();
 			const folder = folderNamed(shape, box.rules, args.folder ?? INBOX);
-			const came = await server.news(folder.id, await cursorOf(env, caller, box.id, folder.id, cursor), max);
+			const withHeaders = needsHeaders(box.rules);
+			// Mail past what this poll can check for a sender rule stays for the next poll, told by `hasMore`.
+			const came = await newsWithin(server, folder.id, await cursorOf(env, caller, box.id, folder.id, cursor), max, withHeaders ? room() : max);
 			const shield = new Tally();
-			const events = eventsOf(box, shape, came.ids, await server.heads(came.ids, needsHeaders(box.rules)), now, env.MAIL_FROM, shield);
+			const events = eventsOf(box, shape, came.ids, await server.heads(came.ids, withHeaders), now, env.MAIL_FROM, shield);
 			if (events.length > 0) {
 				const detail = shielded({ mails: events.map((event) => event.data.mail), count: events.length }, shield.shield());
 				await rememberCall(env.DB, { ...caller, mailboxId: box.id, tool: RECEIVED, outcome: "done", note: null, detail, at: now, ms: Date.now() - started });

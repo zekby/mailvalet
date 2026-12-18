@@ -57,7 +57,7 @@ function dmarcOf(value: string): { passed: boolean; domain: string | null }[] {
  * A provider must strip inbound headers claiming its own authserv-id (RFC 8601 section 5). Bind each exact login host to the ids
  * it protects. A mailbox address gives no such assurance. Exchange Online (outlook.office365.com) is not here on purpose: it
  * writes its results under no authserv-id, or under names of its receiving hosts that differ by organization, and promises to
- * strip none of them on the way in. So a sender rule passes no mail of a Microsoft mailbox (docs/mailbox-sign-in.md).
+ * strip none of them on the way in. A host with no id here is checked by Mailvalet itself (src/mail/sender-check.ts).
  */
 const KNOWN = new Map<string, string[]>([
 	["imap.gmail.com", ["mx.google.com"]],

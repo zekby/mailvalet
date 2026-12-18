@@ -13,7 +13,8 @@ import { CONNECT_SECONDS, connectCookie, startSignIn } from "../../mailboxes/oau
 import { signInNamed } from "../../mailboxes/oauth/places.ts";
 import { forgetSignIn } from "../../mailboxes/oauth/tokens.ts";
 import { providerOfDomain } from "../../mailboxes/provider.ts";
-import { mailboxOf, markMailbox, removeMailbox, withServer } from "../../mailboxes/store.ts";
+import { markMailbox, withServer } from "../../mailboxes/open.ts";
+import { mailboxOf, removeMailbox } from "../../mailboxes/store.ts";
 import { body, NOT_FOUND, oneOf, PAGE, type PanelEnv, query, refuse, search, WORD, ZONE } from "./http.ts";
 import { ADDRESS_MAX, MAILBOXES_ONLY, MAILBOXES_PAGE, MAILBOXES_SORT, mailboxesPage } from "../queries/mailboxes.ts";
 import { mailboxNames } from "../queries/names.ts";

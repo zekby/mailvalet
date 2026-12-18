@@ -11,7 +11,7 @@ import { mailOn, notice, smtp, type Transport } from "../mail/send.ts";
 import { tellHook } from "../notifications/hook.ts";
 import { mailWanted } from "../notifications/settings.ts";
 import { alertReconnect } from "../telegram/alerts.ts";
-import { markMailbox, type Refused } from "./store.ts";
+import { markMailbox, type Refused } from "./open.ts";
 
 /** Emails one person gets an hour, for all their mailboxes together. */
 const NOTICES_AN_HOUR = 3;

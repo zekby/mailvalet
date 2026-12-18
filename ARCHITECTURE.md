@@ -26,7 +26,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/mail/` | Neutral `server.ts` and `model.ts`, DMARC `verified.ts`, DKIM `dkim.ts`, sending, drafts, day slots, file links. |
 | `src/jmap/` | Mail server over JMAP. |
 | `src/imap/` | Mail server over IMAP and SMTP, loaded when needed. Mail id: folder, UIDVALIDITY, UID (`ids.ts`). |
-| `src/mailboxes/` | Discovery, connecting, provider sign-in `oauth/`, hosts, `store.ts`, `reconnect.ts`. |
+| `src/mailboxes/` | Discovery, connecting, provider sign-in `oauth/`, hosts, `store.ts`, `open.ts`, `reconnect.ts`. |
 | `src/asks/` | Sends waiting for a yes (`store.ts`, `run.ts`, `tasks.ts`), draft edits (`edit.ts`). |
 | `src/events/` | MCP Events: polled `received.ts`, webhooks (`hooks.ts`, `watch.ts`). |
 | `src/gate/` | Agent inboxes (`README.md`): doors in, carriers out. |
@@ -66,7 +66,7 @@ How rules are enforced:
 
 1. `tools/list` names only tools a live grant opens.
 2. Every search carries the rules as a filter; every mail read back is checked again (`readable`, `src/tools/view.ts`).
-3. A sender rule counts only when `Authentication-Results` of a trusted authserv-id (the login host's, or `TRUSTED_AUTHSERV_IDS` behind receivers that strip such headers) says DMARC passed (`src/mail/verified.ts`, `docs/mailbox-sign-in.md`).
+3. A sender rule counts only a DMARC pass: `Authentication-Results` under a trusted authserv-id (`src/mail/verified.ts`), else Mailvalet's own DKIM and DMARC check, mail up to 1 MiB (`src/mail/sender-check.ts`).
 4. Sign-in codes, password resets and security alerts stay hidden unless opened (best-effort scan).
 5. `send_mail` sends only drafts the same agent wrote (`draft`), re-read and re-checked at send time, each taking a day slot (`send_slot`).
 6. Under `ask`, a send waits; a yes moves `waiting -> running` atomically, so it sends once.
@@ -76,7 +76,7 @@ How rules are enforced:
 ## Tasks and events
 
 - **Task**: a waiting send for hosts with MCP tasks (`ask` id; `tasks/cancel` withdraws it).
-- **Event**: new mail in a folder, as ids behind the reading gate and `readable`. `mail.received` is polled (sealed cursors); `mail.received.webhook` posts by the minute cron, re-checking the grant (`watch.ts`), for an hour unless renewed.
+- **Event**: new mail in a folder, as ids behind the reading gate and `readable`. `mail.received` is polled (sealed cursors); `mail.received.webhook` posts by the minute cron, re-checking the grant (`watch.ts`), for an hour unless renewed. Each lists what it can check (`room.ts`).
 
 ## Mail text and prompt injection
 

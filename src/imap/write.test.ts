@@ -30,6 +30,14 @@ live("changing a mailbox over IMAP and sending over SMTP", () => {
 		await friend.close();
 	});
 
+	test("a whole mail is read up to its limit, and refused past it", async () => {
+		const invoice = await one("Invoice für März");
+		const size = (await server.raw(invoice.id, 1_000_000))?.byteLength ?? 0;
+		expect(size).toBeGreaterThan(100);
+		expect((await server.raw(invoice.id, size))?.byteLength).toBe(size);
+		await expect(server.raw(invoice.id, size - 1)).rejects.toMatchObject({ fault: "method", type: "tooLarge" });
+	});
+
 	test("a draft is written into Drafts, sent as it is, kept in Sent, and its Bcc line stays home", async () => {
 		const invoice = await one("Invoice für März");
 		const [whole] = await server.fulls([invoice.id], false);

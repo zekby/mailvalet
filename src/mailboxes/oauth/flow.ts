@@ -50,8 +50,25 @@ async function startedOf(env: Env, cookie: string | undefined): Promise<Started 
 /** Equal texts, compared through their hashes so the time taken tells nothing of where they differ. */
 const same = async (one: string, other: string): Promise<boolean> => (await sha256(one)) === (await sha256(other));
 
-export type SignInRefusal = CodeRefusal | "wrong_account" | "no_smtp" | "too_many" | "taken";
-export type Answered = { code?: string | undefined; state?: string | undefined; error?: string | undefined };
+/** `admin_consent`: the person's organization must approve the app first. `wrong_tenant`: its organization does not let this account use the app. */
+export type SignInRefusal = CodeRefusal | "admin_consent" | "wrong_tenant" | "wrong_account" | "no_smtp" | "too_many" | "taken";
+/** `description`: the provider's `error_description`, read only to choose a refusal, never kept, logged or passed on. */
+export type Answered = { code?: string | undefined; state?: string | undefined; error?: string | undefined; description?: string | undefined };
+
+/** Microsoft Entra's reasons, by the AADSTS code its description starts with: an admin of the person's organization must consent first. */
+const ADMIN_CONSENT = /\bAADSTS(?:65001|90094|900941)\b/;
+/** The account is of another organization than the app takes, or the organization did not assign the app to it. */
+const WRONG_TENANT = /\bAADSTS(?:50020|50105)\b/;
+const CONSENT_ERRORS = new Set(["admin_consent_required", "consent_required"]);
+/** The code is at the start: no more of the provider's text is read. */
+const DESCRIPTION_READ = 200;
+
+/** What a provider's error answer means for the person. */
+export function refusalOf(error: string, description: string | undefined): "denied" | "admin_consent" | "wrong_tenant" {
+	const said = (description ?? "").slice(0, DESCRIPTION_READ);
+	if (WRONG_TENANT.test(said)) return "wrong_tenant";
+	return ADMIN_CONSENT.test(said) || CONSENT_ERRORS.has(error) ? "admin_consent" : "denied";
+}
 
 /**
  * The provider's answer, checked against the start this browser holds, traded for tokens, and tried at the provider's IMAP and
@@ -62,7 +79,8 @@ export async function finishSignIn(env: Env, provider: MailSignIn, userId: strin
 	const started = await startedOf(env, cookie);
 	const sign = signInOf(env, provider);
 	if (!sign || !started || started.until <= now || started.provider !== provider || started.userId !== userId || !answered.state || !(await same(answered.state, started.state))) return { error: "expired" };
-	if (answered.error || !answered.code) return { error: "denied" };
+	if (answered.error) return { error: refusalOf(answered.error, answered.description) };
+	if (!answered.code) return { error: "denied" };
 	const bundle = await bundleOfCode(provider, sign, answered.code, started.verifier, callbackOf(env, provider), now);
 	if (typeof bundle === "string") return { error: bundle };
 	const who = { userId, address: started.address, username: started.address, name: started.address, replaces: started.mailboxId };

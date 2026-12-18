@@ -2,12 +2,13 @@
 import { ASK_DAYS } from "../asks/store.ts";
 import { CODE_MINUTES } from "../auth/auth.ts";
 import type { Env } from "../core/env.ts";
-import { LEVELS, type Level, SEND_PER_DAY } from "../grants/rules.ts";
+import { LEVELS, type Level } from "../grants/rules.ts";
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { TOOLS } from "../tools/registry.ts";
 import { ClientsSection } from "./docs-clients.tsx";
 import { ManagersSection } from "./docs-managers.tsx";
 import { LimitsSection, ToolsSection } from "./docs-reference.tsx";
+import { RulesSection } from "./docs-rules.tsx";
 import { SelfHostSection } from "./docs-self-host.tsx";
 import { Article, Code } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
@@ -69,8 +70,9 @@ export function Docs(props: { env: Env }) {
 				</ul>
 				<p>
 					A provider that gives no app password for mail connects only where this copy offers a sign-in at that provider in the connect dialog. Over IMAP a mail that moves to another
-					folder gets a new id, and a mailbox sends as its own address only. A rule on senders shows a mail only when your provider writes a DMARC pass for the
-					sender's domain at the top of the mail's headers; with a provider that writes none, a rule on senders shows no mail.
+					folder gets a new id, and a mailbox sends as its own address only. A rule on senders shows a mail only when its sender passed DMARC: as your provider
+					wrote at the top of the mail's headers, or, with a provider whose results Mailvalet does not trust, such as Microsoft 365, as Mailvalet checks the mail's
+					DKIM and DMARC itself, for mail up to 1 MiB.
 				</p>
 				<p>The MCP address is:</p>
 				<Code label="MCP address">{mcp}</Code>
@@ -106,56 +108,7 @@ export function Docs(props: { env: Env }) {
 					A grant can end at a time you choose: after 1, 7 or 30 days on the sign-in page, or at a time you set in the panel. Past it the agent sees nothing of that mailbox.
 				</p>
 
-				<h2 id="rules">Rules</h2>
-				<p>Rules narrow what a level opens. They never widen it. Set them per agent and per mailbox in your panel.</p>
-				<h3>What it may read</h3>
-				<ul>
-					<li>
-						<strong>Folders:</strong> only these folders. Without the rule, every folder but Trash and Junk.
-					</li>
-					<li>
-						<strong>From:</strong> only mail from these addresses, or a whole domain as <code>*@example.com</code>. It counts a sender only when your mail server
-						checked it and DMARC passed, so a forged From opens nothing. A domain rule matches that domain exactly, never a subdomain.
-					</li>
-					<li>
-						<strong>To:</strong> only mail written to these addresses, in To or Cc.
-					</li>
-					<li>
-						<strong>Days:</strong> only mail of the last days.
-					</li>
-					<li>
-						<strong>Sign-in mail:</strong> codes, password resets and security alerts are hidden from reading tools unless you turn this on. Turning it on at a
-						reading level also opens <code>get_code</code>. Spotting such mail reads words in the subject and first lines, so it is best effort.
-					</li>
-					<li>
-						<strong>Trash</strong> and <strong>Junk:</strong> two rules, each says whether <code>organize_mail</code> may move mail to that folder. Nothing is ever deleted for good.
-					</li>
-				</ul>
-				<p>
-					Every search carries these rules to the mail server as a filter, and every mail that comes back is checked again before the agent sees it. Mail outside
-					the rules does not exist for the agent.
-				</p>
-				<h3>What it may send</h3>
-				<ul>
-					<li>
-						<strong>Write to:</strong> addresses or <code>*@domain</code>. Without the rule, anyone.
-					</li>
-					<li>
-						<strong>Answers only:</strong> it may only answer mail it can read, and only to the people already in that mail.
-					</li>
-					<li>
-						<strong>Send as:</strong> which of the mailbox's addresses it may use. Without the rule, all of them.
-					</li>
-					<li>
-						<strong>Per day:</strong> mails in the last 24 hours, for this agent in this mailbox. Without the rule, {SEND_PER_DAY}. Under Ask first, sends that wait
-						count too.
-					</li>
-				</ul>
-				<p>
-					An agent can only send a draft it wrote itself with <code>draft_mail</code>. At send time the draft is read back from your mail server and the rules are
-					checked against what it says then, so editing a draft after the fact does not get past them.
-				</p>
-
+				<RulesSection />
 				<ToolsSection />
 
 				<h2 id="approvals">Approvals and the record</h2>

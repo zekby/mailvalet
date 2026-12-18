@@ -11,12 +11,14 @@ const refused = (what: string, error: { type?: string; description?: string } | 
 
 const tooLarge = (): MailServerError => new MailServerError("method", "The mail is larger than Mailvalet reads.", "tooLarge");
 
+/** A whole mail as the server keeps it; null when it has none by that id. Read as a stream and stopped past `max` bytes. */
 export async function raw(conn: Conn, id: string, max: number): Promise<Uint8Array | null> {
-	const got = (await call(conn, [["Email/get", { ids: [id], properties: ["blobId", "size"] }, "g"]])).g?.list as { blobId: string; size: number }[] | undefined;
+	const got = (await call(conn, [["Email/get", { ids: [id], properties: ["blobId", "size"] }, "g"]])).g?.list as { blobId?: unknown; size?: unknown }[] | undefined;
 	const mail = got?.[0];
-	if (!mail) return null;
-	if (mail.size > max) throw tooLarge();
-	const bytes = await streamWithin((await download(conn, mail.blobId, "mail.eml", "message/rfc822")).body, max, mail.size);
+	if (!mail || typeof mail.blobId !== "string") return null;
+	const size = typeof mail.size === "number" ? mail.size : 0;
+	if (size > max) throw tooLarge();
+	const bytes = await streamWithin((await download(conn, mail.blobId, "mail.eml", "message/rfc822")).body, max, size);
 	if (!bytes) throw tooLarge();
 	return bytes;
 }

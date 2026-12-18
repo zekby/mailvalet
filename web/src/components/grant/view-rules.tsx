@@ -108,7 +108,7 @@ export function ViewRules({ draft, set, shape, problems, parts }: { draft: Draft
 
         <RuleField
           title="Senders"
-          description="A sender filter requires a DMARC pass from your mail server. Messages without a check stay hidden."
+          description="Needs a DMARC pass: from your mail server where trusted, else checked by Mailvalet (DKIM and DMARC, Microsoft 365 and other servers) for mail up to 1 MiB. Unverified or larger mail stays hidden. Folder rules need no sender check."
           problem={problems.from}
           scope={<Scope label="Senders" only={draft.from.only} onChange={(only) => narrowed("from", only)} any="Anyone" some="Only these" />}
         >

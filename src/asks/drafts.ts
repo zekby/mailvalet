@@ -3,7 +3,8 @@
 import type { Env } from "../core/env.ts";
 import { addressesOf } from "../mail/model.ts";
 import { MailServerError } from "../mail/server.ts";
-import { type Mailbox, mailboxOf, markMailbox, withServer } from "../mailboxes/store.ts";
+import { markMailbox, withServer } from "../mailboxes/open.ts";
+import { type Mailbox, mailboxOf } from "../mailboxes/store.ts";
 import { bodyOf } from "../tools/read.ts";
 import type { Ask } from "./store.ts";
 

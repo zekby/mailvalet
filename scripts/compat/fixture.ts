@@ -16,18 +16,19 @@ const TXT_STRING_MAX = 255;
 export type Records = Map<string, string[]>;
 export type Fixture = { signed: string; tampered: string; records: Records };
 
-const MESSAGE = [
-	`From: Shop <orders@${SIGNER}>`,
-	"To: someone@example.org",
-	"Subject: Your order",
-	"Date: Fri, 18 Dec 2026 10:00:00 +0000",
-	`Message-ID: <1@${SIGNER}>`,
-	"MIME-Version: 1.0",
-	"Content-Type: text/plain; charset=utf-8",
-	"",
-	"Your order is on its way.",
-	"",
-].join("\r\n");
+const messageOf = (signer: string): string =>
+	[
+		`From: Shop <orders@${signer}>`,
+		"To: someone@example.org",
+		"Subject: Your order",
+		"Date: Fri, 18 Dec 2026 10:00:00 +0000",
+		`Message-ID: <1@${signer}>`,
+		"MIME-Version: 1.0",
+		"Content-Type: text/plain; charset=utf-8",
+		"",
+		"Your order is on its way.",
+		"",
+	].join("\r\n");
 
 function quoted(text: string): string {
 	const strings: string[] = [];
@@ -35,21 +36,36 @@ function quoted(text: string): string {
 	return strings.join(" ");
 }
 
-/** A fresh key, the mail signed with it, and the shop's key, DMARC policy and address in DNS. */
-export async function fixture(): Promise<Fixture> {
+type Key = { signing: string; published: string };
+
+function freshKey(): Key {
 	const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-	const signingKey = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-	const { signatures } = await dkimSign(MESSAGE, {
-		signTime: NOW,
-		signatureData: [{ signingDomain: SIGNER, selector: SELECTOR, privateKey: signingKey }],
-	});
-	const signed = signatures + MESSAGE;
+	return { signing: privateKey.export({ type: "pkcs8", format: "pem" }).toString(), published: publicKey.export({ type: "spki", format: "der" }).toString("base64") };
+}
+
+/** The mail from `signer` signed with `key` at `signTime`, and the signer's key, DMARC policy and address in DNS. */
+async function signedBy(signer: string, signTime: Date, key: Key): Promise<{ signed: string; records: Records }> {
+	const message = messageOf(signer);
+	const { signatures } = await dkimSign(message, { signTime, signatureData: [{ signingDomain: signer, selector: SELECTOR, privateKey: key.signing }] });
 	const records: Records = new Map([
-		[`TXT ${SELECTOR}._domainkey.${SIGNER}`, [quoted(`v=DKIM1; k=rsa; p=${publicKey.export({ type: "spki", format: "der" }).toString("base64")}`)]],
-		[`TXT _dmarc.${SIGNER}`, [quoted("v=DMARC1; p=reject")]],
-		[`A ${SIGNER}`, ["192.0.2.10"]],
+		[`TXT ${SELECTOR}._domainkey.${signer}`, [quoted(`v=DKIM1; k=rsa; p=${key.published}`)]],
+		[`TXT _dmarc.${signer}`, [quoted("v=DMARC1; p=reject")]],
+		[`A ${signer}`, ["192.0.2.10"]],
 	]);
+	return { signed: signatures + message, records };
+}
+
+/** A fresh key, the shop's mail signed with it at `signTime`, and the shop's key, DMARC policy and address in DNS. */
+export async function fixture(signTime: Date = NOW): Promise<Fixture> {
+	const { signed, records } = await signedBy(SIGNER, signTime, freshKey());
 	return { signed, tampered: signed.replace("on its way", "cancelled"), records };
+}
+
+/** The same mail from each of `signers`, in order, each signed for its own domain with one fresh key, and all their records. */
+export async function fixturesBy(signers: readonly string[], signTime: Date = NOW): Promise<{ signed: string[]; records: Records }> {
+	const key = freshKey();
+	const each = await Promise.all(signers.map((signer) => signedBy(signer, signTime, key)));
+	return { signed: each.map((one) => one.signed), records: new Map(each.flatMap((one) => [...one.records])) };
 }
 
 /** Answers like the DNS over HTTPS resolver and Resend's API; anything else is a 404, so a stray request shows. */

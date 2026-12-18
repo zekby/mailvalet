@@ -88,7 +88,7 @@ export type ConnectError = "bad_input" | "bad_server" | "no_server" | "no_smtp" 
 export type SignInBody = z.input<typeof SIGN_IN>;
 export type SignInStart = { url: string };
 /** `denied`: access not given. `expired`: too slow, or not this browser's. `wrong_account`: the mail server did not take it for this address. `taken`: it is another of the person's mailboxes than the one connected again. */
-export type SignInError = "denied" | "expired" | "wrong_account" | "no_smtp" | "unreachable" | "too_many" | "taken";
+export type SignInError = "denied" | "expired" | "admin_consent" | "wrong_tenant" | "wrong_account" | "no_smtp" | "unreachable" | "too_many" | "taken";
 
 /** GET /provider?domain=: who hosts the domain's mail, found by its name and the servers its DNS names; null when unknown. */
 export type ProviderAnswer = { provider: MailProvider | null };

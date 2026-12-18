@@ -20,6 +20,7 @@ const EMPTY_PAGES_MAX = 4;
 const PLACE = "search-place";
 const BAD_PLACE = "That `offset` is not a `next_offset` of this agent's search in this mailbox. Search again without it.";
 const TOO_WIDE = "The mailbox is too large to check all of it for this search: newer or more matches may exist. Name a `folder`, or set `before` to look further back.";
+const UNCHECKED = "Mailvalet checks a limited number of senders in one call: more matches are not checked yet. Search again with `next_offset` to go on.";
 
 const FOUND = z.strictObject({
 	mail: z.string(),
@@ -100,12 +101,15 @@ export const searchMail = boxTool({
 		if (args.flagged !== undefined) asked.push(args.flagged ? { hasKeyword: "$flagged" } : { notKeyword: "$flagged" });
 		if (args.has_attachment !== undefined) asked.push({ hasAttachment: args.has_attachment });
 		const start = await placeOf(env, caller, ctx.box, args.offset);
-		// One look: the server's pages from `start` on, until one holds mail the grant shows. Mail it hides is no match.
+		// One look: the server's pages from `start` on, until one holds mail the grant shows. Mail it hides is no match. Under a sender
+		// rule a page holds no more than the call can still check: with no room left the look stops there, `spent`, page cut short.
 		const once = async (view: View) => {
 			const { rules } = view.box;
+			const withHeaders = needsHeaders(rules);
+			const room = (): number => (withHeaders ? ctx.room() : Number.POSITIVE_INFINITY);
 			let position = start;
 			for (let pages = 0; ; pages += 1) {
-				const got = await server.search({ filter: viewFilter(rules, mail.folders, view.now, asked), limit: args.limit * MARGIN, position, withHeaders: needsHeaders(rules) });
+				const got = await server.search({ filter: viewFilter(rules, mail.folders, view.now, asked), limit: Math.min(args.limit * MARGIN, room()), position, withHeaders });
 				const why = new Map(got.mails.map((one) => [one, hiddenWhy(rules, one, mail.folders, view.now, env.MAIL_FROM)]));
 				const shown = got.mails.filter((one) => why.get(one) === null);
 				const page = shown.slice(0, args.limit);
@@ -116,11 +120,13 @@ export const searchMail = boxTool({
 				for (const one of got.mails.slice(0, passed)) withheld(ctx.shield, why.get(one) ?? null, one.id);
 				const next = position + passed;
 				const more = next < got.total;
-				if (page.length > 0 || !more || got.mails.length === 0 || pages >= EMPTY_PAGES_MAX) return { page, rules, partial: got.partial, next: page.length > 0 && more ? next : null };
+				const spent = more && page.length < args.limit && room() < 1;
+				if (page.length > 0 || !more || spent || got.mails.length === 0 || pages >= EMPTY_PAGES_MAX) return { page, rules, partial: got.partial, spent, next: (page.length > 0 || spent) && more ? next : null };
 				position = next;
 			}
 		};
-		const found = await lookUntil(ctx, args.wait_seconds ?? 0, once, (one) => one.page.length > 0);
+		// No wait past the room: mail that comes after could not be checked.
+		const found = await lookUntil(ctx, args.wait_seconds ?? 0, once, (one) => one.page.length > 0 || one.spent || ctx.room() < 1);
 		const { rules } = found;
 		const at = ctx.now + Math.max(0, Math.floor(Date.now() / 1000) - started);
 		const page = found.page.filter((one) => {
@@ -130,7 +136,7 @@ export const searchMail = boxTool({
 		});
 		// A preview is the sender's words, like a body: the same fence and cleaning as read_mail.
 		const fence = newFence();
-		const notes = [...(found.partial ? [TOO_WIDE] : []), ...(page.length > 0 ? [fenceNote(fence.mark)] : [])];
+		const notes = [...(found.partial ? [TOO_WIDE] : []), ...(found.spent ? [UNCHECKED] : []), ...(page.length > 0 ? [fenceNote(fence.mark)] : [])];
 		const answer = {
 			mails: page.map((one) => {
 				const taken: Taken = new Set();
@@ -152,9 +158,9 @@ export const searchMail = boxTool({
 				ctx.shield.addTaken(taken, one.id);
 				return row;
 			}),
-			// Only with mail to show: a place to go on from after an empty page would say that hidden mail matched.
-			...(found.next === null || page.length === 0 ? {} : { next_offset: await placeAfter(env, caller, ctx.box, found.next) }),
-			...(found.partial ? { incomplete: true } : {}),
+			// Only with mail to show, or matches left unchecked: else a place to go on from after an empty page would say that hidden mail matched.
+			...(found.next === null || (page.length === 0 && !found.spent) ? {} : { next_offset: await placeAfter(env, caller, ctx.box, found.next) }),
+			...(found.partial || found.spent ? { incomplete: true } : {}),
 			...(notes.length > 0 ? { note: notes.join(" ") } : {}),
 		};
 		return new Told(answer, { count: page.length });

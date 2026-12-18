@@ -2,7 +2,8 @@
 // A login that works clears a reconnect mark; one the server refuses marks the mailbox, without telling: the person is looking at it.
 import type { Env } from "../core/env.ts";
 import { type Fault, MailServerError } from "../mail/server.ts";
-import { type Mailbox, markMailbox, withServer } from "./store.ts";
+import { markMailbox, withServer } from "./open.ts";
+import type { Mailbox } from "./store.ts";
 
 export type Checked = { folders: number; addresses: number } | { fault: Fault; said: string };
 

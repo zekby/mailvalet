@@ -11,6 +11,7 @@ const HIDING_NAMES: Record<HidingRole, string> = { trash: "Trash", junk: "Junk" 
 const hidingRole = (name: string | null | undefined): HidingRole | undefined => HIDING_ROLES.find((role) => role === name);
 const NEW_IDS = "A moved mail has a new id on this mail server: use `new_ids`. For a moved mail that is not in it, search again.";
 const NOT_CHANGED = "`not_changed`: not mail this agent can read, or the mail server refused.";
+const UNCHECKED = "Mailvalet checks a limited number of senders in one call: some of `not_changed` are not checked yet. Call again with them.";
 
 export const organizeMail = boxTool({
 	name: "organize_mail",
@@ -31,7 +32,7 @@ export const organizeMail = boxTool({
 		not_changed: z.array(z.string()).optional(),
 		note: z.string().optional(),
 	},
-	run: async ({ env, box, server, now, shield }, args) => {
+	run: async ({ env, box, server, now, shield, room }, args) => {
 		if (!args.mark && !args.move_to) throw new Limit("Give `mark`, `move_to` or both.");
 		const mail = await server.shape();
 		const allowed = (role: HidingRole) => {
@@ -49,7 +50,10 @@ export const organizeMail = boxTool({
 			target = folder.id;
 		}
 		const ids = [...new Set(args.mails)];
-		const shown = (await server.heads(ids, needsHeaders(box.rules))).filter((one) => {
+		const withHeaders = needsHeaders(box.rules);
+		// Under a sender rule no more mails than the call can check: the rest are not changed, and not counted as hidden.
+		const looked = withHeaders ? ids.slice(0, room()) : ids;
+		const shown = (await server.heads(looked, withHeaders)).filter((one) => {
 			const why = hiddenWhy(box.rules, one, mail.folders, now, env.MAIL_FROM);
 			withheld(shield, why, one.id);
 			return why === null;
@@ -59,7 +63,7 @@ export const organizeMail = boxTool({
 		const skipped = ids.filter((id) => !changed.includes(id));
 		const moved = Object.keys(renamed).length > 0;
 		const newIds = Object.fromEntries(Object.entries(renamed).filter((pair): pair is [string, string] => pair[1] !== null));
-		const notes = [...(moved ? [NEW_IDS] : []), ...(skipped.length > 0 ? [NOT_CHANGED] : [])];
+		const notes = [...(moved ? [NEW_IDS] : []), ...(skipped.length > 0 ? [NOT_CHANGED] : []), ...(looked.length < ids.length ? [UNCHECKED] : [])];
 		const answer = {
 			changed,
 			...(moved ? { new_ids: newIds } : {}),
