@@ -91,13 +91,21 @@ function Done({ view, kind, done }: { view: DomainView; kind: CloudflareSetupKin
   )
 }
 
+/** Records and provider/carrier this setup covered: when the domain later needs different records, a past completion gives way to the form. */
+const planKey = (view: DomainView): string =>
+  `${view.id}:${view.provider}:${view.carrier}:${view.records.map((one) => `${one.purpose}:${one.type}:${one.name}:${one.value}:${one.priority ?? ""}`).join("|")}`
+
 export function CloudflareSetup({ view, kind }: { view: DomainView; kind: CloudflareSetupKind }) {
   const [token, setToken] = useState("")
-  const [done, setDone] = useState<DomainCloudflareSet | null>(null)
+  const [done, setDone] = useState<{ answer: DomainCloudflareSet; key: string } | null>(null)
   const [confirmSaid, setConfirmSaid] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const setup = useCloudflareSetup()
-  if (done) return <Done view={view} kind={kind} done={done} />
+  const key = planKey(view)
+  useEffect(() => {
+    if (done && done.key !== key) setDone(null)
+  }, [done, key])
+  if (done && done.key === key) return <Done view={view} kind={kind} done={done.answer} />
   const typed = token.trim()
   const zone = apexOf(view.name) ?? view.name
   const asked = confirmSaid !== null
@@ -110,7 +118,7 @@ export function CloudflareSetup({ view, kind }: { view: DomainView; kind: Cloudf
         onSuccess: (answer) => {
           setToken("")
           setup.reset()
-          setDone(answer)
+          setDone({ answer, key: planKey(answer.view) })
         },
         onError: (error) => {
           setup.reset()
