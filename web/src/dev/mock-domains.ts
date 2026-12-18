@@ -1,0 +1,108 @@
+// Own domains for `bun run dev:mock` (mock.ts): the domain routes of the panel API over the made-up list of mock-domain-data.ts.
+import type { DomainProviderBody, DomainRow, DomainSendingBody, DomainView, Domains, NewDomainBody } from "../../../src/panel/types.ts"
+import { DAY, now } from "./mock-data.ts"
+import { domains, LIMITS, type Mock, MX_ELSEWHERE, recordsOf, SHARED } from "./mock-domain-data.ts"
+import { empty, gone, json, refuse } from "./mock-http.ts"
+
+export type InboxLinks = { countOn: (name: string) => number; dropOn: (name: string) => void }
+
+const update = (domain: Mock, patch: Partial<Mock>) => Object.assign(domain, patch)
+
+function rowOf(domain: Mock, links: InboxLinks): DomainRow {
+  const { id, name, provider, carrier, ownership, receiving, sending, verifiedAt, checkedAt, createdAt } = domain
+  return { id, name, provider, carrier, ownership, receiving, sending, verifiedAt, checkedAt, createdAt, inboxes: links.countOn(name) }
+}
+
+function viewOf(domain: Mock, links: InboxLinks): DomainView {
+  const elsewhere = MX_ELSEWHERE[domain.name]
+  const apex = domain.name.split(".").length === 2
+  return {
+    ...rowOf(domain, links),
+    records: recordsOf(domain),
+    claimEndsAt: domain.ownership === "pending" ? domain.createdAt + 3 * DAY : null,
+    checks: domain.checks.slice(0, 10),
+    endpoint: domain.provider === "relay" ? `https://mailvalet.example.com/api/inbound/relay/${domain.id}` : null,
+    apexConflict: elsewhere ? { hosts: elsewhere, suggest: apex ? `agents.${domain.name}` : null } : null,
+  }
+}
+
+const noted = (domain: Mock, kind: string, outcome: string) => domain.checks.unshift({ kind, outcome, at: now() })
+
+/** A pending domain is found on the second check; a lapsed one stays lapsed. */
+function verify(domain: Mock) {
+  domain.tries += 1
+  domain.checkedAt = now()
+  const outcome = domain.ownership === "lapsed" ? "lapsed" : domain.ownership === "verified" ? "still_verified" : domain.tries > 1 ? "verified" : "record_missing"
+  if (outcome === "verified") update(domain, { ownership: "verified", verifiedAt: now(), receiving: "ready", sending: domain.carrier === "cloudflare" && domain.provider !== "cloudflare" ? "off" : "ready" })
+  noted(domain, "check", outcome)
+  return outcome
+}
+
+/** Sets the carrier as src/domains/sending.ts does; a refusal, or null once it is set. */
+function setSending(domain: Mock, body: DomainSendingBody): Response | null {
+  if (body.kind === "cloudflare" && domain.provider !== "cloudflare") return refuse("not_cloudflare", "This copy's Cloudflare sends only for a domain whose mail comes through it.", 422)
+  if (body.kind === "smtp" && body.password === "wrong") return refuse("refused", "The SMTP server did not take that login.", 422)
+  if (body.kind === "smtp" && body.host.startsWith("down.")) return refuse("unreachable", "The SMTP server did not answer over TLS on that port.", 502)
+  if (body.kind === "resend" && !body.key && domain.provider !== "resend") return refuse("no_key", "Give a Resend key for this domain.", 422)
+  const ready = body.kind === "smtp" || (domain.ownership === "verified" && (body.kind === "resend" || domain.receiving === "ready"))
+  update(domain, { carrier: body.kind, sending: ready ? "ready" : "off" })
+  noted(domain, "sending", body.kind)
+  return null
+}
+
+/** The domain routes of the panel API, over the made-up list. `links` reads and removes the inboxes on a domain. */
+export function domainAnswer(method: string, path: string, body: unknown, links: InboxLinks): Response | null {
+  if (method === "GET" && path === "/domains") {
+    const rows = domains.map((one) => rowOf(one, links)).sort((a, b) => a.name.localeCompare(b.name))
+    return json({ rows, shared: SHARED, providers: ["cloudflare", "relay", "resend", "mta"], carriers: ["cloudflare", "smtp", "resend"], provisioning: true, limits: LIMITS } satisfies Domains)
+  }
+  if (method === "POST" && path === "/domains") {
+    const name = (body as NewDomainBody).name.trim().toLowerCase()
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(name)) return refuse("bad_name", "Give a domain name, like agents.example.com.", 422)
+    if (SHARED.some((one) => name === one || name.endsWith(`.${one}`))) return refuse("shared", "That domain is one of this copy's shared domains: make inboxes on it without adding it.", 422)
+    if (domains.some((one) => one.name === name)) return refuse("yours", "You added that domain already.", 422)
+    if (domains.length >= LIMITS.domains) return refuse("too_many", `One person can add ${LIMITS.domains} domains.`, 422)
+    const added: Mock = { id: `dm_${crypto.randomUUID().slice(0, 8)}`, name, provider: "cloudflare", carrier: "cloudflare", ownership: "pending", receiving: "unchecked", sending: "off", verifiedAt: null, checkedAt: null, createdAt: now(), token: crypto.randomUUID().slice(0, 12), checks: [], tries: 0 }
+    domains.push(added)
+    return json(viewOf(added, links))
+  }
+  const match = path.match(/^\/domains\/([^/]+)(\/[a-z/]+)?$/)
+  if (!match) return null
+  const index = domains.findIndex((one) => one.id === match[1])
+  const domain = domains[index]
+  if (!domain) return gone()
+  const part = `${method} ${match[2] ?? ""}`
+  if (part === "GET ") return json(viewOf(domain, links))
+  if (part === "DELETE ") {
+    domains.splice(index, 1)
+    links.dropOn(domain.name)
+    return empty()
+  }
+  if (part === "POST /verify") return json({ outcome: verify(domain), view: viewOf(domain, links) })
+  if (part === "PUT /provider") {
+    const sent = body as DomainProviderBody
+    if (sent.provider === "resend" && !sent.key.startsWith("re_")) return refuse("bad_input", "That does not look right. Check what you typed.", 400)
+    update(domain, { provider: sent.provider, receiving: "unchecked", sending: domain.carrier === "cloudflare" ? "off" : domain.sending })
+    noted(domain, "provider", sent.provider)
+    const secret = sent.provider === "relay" ? `${crypto.randomUUID()}${crypto.randomUUID()}`.replaceAll("-", "") : null
+    return json({ view: viewOf(domain, links), secret })
+  }
+  if (part === "POST /connect") {
+    if (domain.provider === "resend") return json({ dnsHost: "Cloudflare", links: [{ by: "resend", purpose: "mail", url: "https://resend.com/domains" }] })
+    return json(domain.name.endsWith("rivers.family") ? { dnsHost: "Cloudflare", links: [{ by: "domain_connect", purpose: "dns", url: "https://dash.cloudflare.com/" }] } : { dnsHost: null, links: [] })
+  }
+  if (part === "PUT /sending") return setSending(domain, body as DomainSendingBody) ?? json({ view: viewOf(domain, links), ready: domain.sending === "ready" })
+  if (part === "DELETE /sending") {
+    update(domain, { carrier: "cloudflare", sending: domain.provider === "cloudflare" && domain.receiving === "ready" ? "ready" : "off" })
+    noted(domain, "sending", "removed")
+    return empty()
+  }
+  if (part === "POST /sending/test") {
+    const carried = domain.carrier !== "cloudflare" || domain.provider === "cloudflare"
+    if (domain.ownership !== "verified" || domain.sending === "suspended" || !carried) return refuse("not_ready", "This domain cannot send yet: prove it, then set how it sends.", 422)
+    domain.sending = "ready"
+    noted(domain, "sending", "test_sent")
+    return json({ sent: true })
+  }
+  return null
+}

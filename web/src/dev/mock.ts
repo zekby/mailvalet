@@ -5,14 +5,15 @@ import { KEY_AGENTS_MAX } from "../../../src/auth/agent-keys.ts"
 import { SEND_PER_DAY } from "../../../src/grants/rules.ts"
 import { DAILY_CALLS } from "../../../src/guards/quota.ts"
 import { MAILBOXES_MAX } from "../../../src/mailboxes/limits.ts"
-import { providerOfHost } from "../../../src/mailboxes/providers.ts"
 import { ACTIVITY_DAYS } from "../../../src/mcp/activity.ts"
-import type { ApiError, ConnectBody, GrantBody, MailProvider, MailSignIn, ManagerRow, Managers, NewManagerBody, PanelState, Provider, ProviderAnswer, SignInBody } from "../../../src/panel/types.ts"
-import { agents, asks, mailboxes, now, shapes } from "./mock-data.ts"
+import type { GrantBody, ManagerRow, Managers, NewManagerBody, PanelState, Provider } from "../../../src/panel/types.ts"
+import { agents, asks, now } from "./mock-data.ts"
 import { decide, today } from "./mock-activity.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
-import { inboxAnswer } from "./mock-inboxes.ts"
-import { activityCounts, agentPage, agentsPage, asksPage, callsOf, counts, grantPage, grantsPage, mailboxesPage, names } from "./mock-lists.ts"
+import { domainAnswer } from "./mock-domains.ts"
+import { dropInboxesOn, inboxAnswer, inboxesOn } from "./mock-inboxes.ts"
+import { mailboxAnswer } from "./mock-mailboxes.ts"
+import { activityCounts, agentPage, agentsPage, asksPage, callsOf, counts, grantPage, grantsPage, names } from "./mock-lists.ts"
 import { overview } from "./mock-report.ts"
 import { telegramAnswer, telegramState } from "./mock-telegram.ts"
 
@@ -21,9 +22,6 @@ const PAGE = 100
 let paused = false
 const linked: Record<Provider, boolean> = { google: true, github: false }
 const managers: ManagerRow[] = [{ id: "mgr_1", name: "Orchestrator", may: "manage", agentKeys: false, expiresAt: null, createdAt: now() - 86_400, lastCallAt: now() - 3600 }]
-
-/** Made-up domains hosted at a provider, as their DNS would tell the Worker. */
-const HOSTED: Record<string, MailProvider> = { "rivers.family": "google", "northwind.studio": "fastmail", "contoso.test": "microsoft" }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 const newKey = () => `mvk_${crypto.randomUUID().replaceAll("-", "")}`
@@ -42,48 +40,6 @@ function state(): PanelState {
     telegram: telegramState(),
     limits: { mailboxes: MAILBOXES_MAX, keyAgents: KEY_AGENTS_MAX, sendsPerDay: SEND_PER_DAY, askDays: ASK_DAYS, activityDays: ACTIVITY_DAYS },
   }
-}
-
-function mailboxAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
-  let match: RegExpMatchArray | null
-  if (method === "GET" && path === "/mailboxes") return json(mailboxesPage(query))
-  if (method === "GET" && path === "/provider") {
-    const domain = query.get("domain") ?? ""
-    return json({ provider: providerOfHost(domain) ?? HOSTED[domain] ?? null } satisfies ProviderAnswer)
-  }
-  if (method === "GET" && (match = path.match(/^\/mailboxes\/([^/]+)\/shape$/))) {
-    const shape = shapes[match[1]!]
-    return shape ? json(shape) : refuse("refused", "The mail server did not take the password.", 502)
-  }
-  if (method === "POST" && path === "/mailboxes") {
-    const sent = body as ConnectBody
-    if (sent.address.endsWith("@nowhere.test")) return refuse("no_server", "We found no mail server for this address. Give your mail server's names.", 422)
-    // As src/mailboxes/connect.ts: the servers found always wait for the person's choice of one.
-    const domain = sent.address.split("@")[1] ?? ""
-    const servers = [`IMAP imap.${domain}:993 + SMTP smtp.${domain}:465`, `IMAP imap.${domain}:993 + SMTP smtp.${domain}:587 (STARTTLS)`]
-    if (!servers.includes(sent.approved ?? "")) return json({ error: "confirm", said: "Choose only servers your mail provider lists for signing in. Your app password will go to the selected servers.", servers } satisfies ApiError, 422)
-    const old = mailboxes.find((box) => box.address === sent.address)
-    if (old) old.problem = null
-    else mailboxes.push({ id: `mb_${mailboxes.length + 1}`, address: sent.address, server: `imap.${domain}`, problem: null, auth: "password", createdAt: now() })
-    return json({ id: old?.id ?? mailboxes.at(-1)!.id })
-  }
-  if (method === "POST" && (match = path.match(/^\/mailboxes\/sign-in\/(google|microsoft)$/))) {
-    const sent = body as SignInBody
-    const old = mailboxes.find((box) => (sent.mailboxId ? box.id === sent.mailboxId : box.address === sent.address))
-    const auth = match[1] as MailSignIn
-    if (old) Object.assign(old, { problem: null, auth })
-    else mailboxes.push({ id: `mb_${mailboxes.length + 1}`, address: sent.address, server: auth === "google" ? "imap.gmail.com" : "outlook.office365.com", problem: null, auth, createdAt: now() })
-    // The real answer is the provider's consent page; the mock comes straight back as if it had answered yes.
-    return json({ url: "/panel/mailboxes?connected=1" })
-  }
-  if (method === "DELETE" && (match = path.match(/^\/mailboxes\/([^/]+)$/))) {
-    const index = mailboxes.findIndex((box) => box.id === match![1])
-    if (index < 0) return gone()
-    mailboxes.splice(index, 1)
-    for (const agent of agents) agent.grants = agent.grants.filter((grant) => grant.mailboxId !== match![1])
-    return empty()
-  }
-  return null
 }
 
 function agentAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
@@ -125,7 +81,12 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   let match: RegExpMatchArray | null
   if (method === "GET" && path === "/state") return json(state())
   if (method === "GET" && (match = path.match(/^\/names\/(agents|mailboxes)$/))) return json(names(match[1]!, query))
-  const listed = mailboxAnswer(method, path, query, body) ?? inboxAnswer(method, path, body) ?? agentAnswer(method, path, query, body) ?? telegramAnswer(method, path, body)
+  const listed =
+    mailboxAnswer(method, path, query, body) ??
+    inboxAnswer(method, path, body) ??
+    domainAnswer(method, path, body, { countOn: inboxesOn, dropOn: dropInboxesOn }) ??
+    agentAnswer(method, path, query, body) ??
+    telegramAnswer(method, path, body)
   if (listed) return listed
   if (method === "GET" && path === "/asks") return json(asksPage(query))
   if (method === "POST" && (match = path.match(/^\/asks\/([^/]+)$/))) {

@@ -1,6 +1,6 @@
 // What the panel reads from the Worker, cached by TanStack Query. A change invalidates what it touched.
 import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { ActivityFilter, AgentsQuery, AnswerBody, AsksQuery, ConnectBody, GrantBody, GrantsQuery, InboxBody, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewInboxBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
+import type { ActivityFilter, AgentsQuery, AnswerBody, AsksQuery, ConnectBody, GrantBody, GrantsQuery, MailboxesQuery, MailSignIn, NamesQuery, NewAgentBody, NewManagerBody, OverviewDays, Provider, SignInBody, SwitchesBody } from "../../../src/panel/types.ts"
 import { api, type NameKind, PanelError } from "./api.ts"
 import { clockZone } from "./time.ts"
 
@@ -20,7 +20,7 @@ export const queryClient = new QueryClient({
   },
 })
 
-const keys = {
+export const keys = {
   state: ["state"] as const,
   asks: ["asks"] as const,
   activity: ["activity"] as const,
@@ -103,24 +103,6 @@ export function useRemoveMailbox() {
     mutationFn: (id: string) => api.removeMailbox(id),
     onSuccess: () => client.invalidateQueries(),
   })
-}
-
-/** The person's agent inboxes, and whether this copy lets them make any. */
-export const useInboxes = () => useQuery({ queryKey: keys.inboxes, queryFn: api.inboxes })
-
-export function useNewInbox() {
-  const client = useQueryClient()
-  return useMutation({ gcTime: 0, mutationFn: (body: NewInboxBody) => api.newInbox(body), onSuccess: () => Promise.all([keys.inboxes, keys.mailboxes, keys.names].map((queryKey) => client.invalidateQueries({ queryKey }))) })
-}
-
-export function useChangeInbox() {
-  const client = useQueryClient()
-  return useMutation({ mutationFn: ({ id, ...body }: InboxBody & { id: string }) => api.changeInbox(id, body), onSuccess: () => client.invalidateQueries({ queryKey: keys.inboxes }) })
-}
-
-export function useRemoveInbox() {
-  const client = useQueryClient()
-  return useMutation({ mutationFn: (id: string) => api.removeInbox(id), onSuccess: () => client.invalidateQueries() })
 }
 
 export function useNewAgent() {
