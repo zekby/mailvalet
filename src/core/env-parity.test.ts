@@ -31,7 +31,7 @@ function envKeys(): string[] {
 test("env-keys.ts names every key of Env, and nothing else", () => {
 	const keys = envKeys();
 	expect(keys.length).toBeGreaterThan(30);
-	expect([...NAMES].sort()).toEqual([...keys].sort());
+	expect([...NAMES].sort() as string[]).toEqual([...keys].sort());
 });
 
 test("the standalone server reads every var and secret it has from its environment, and has every key but the Worker's own", () => {
@@ -70,7 +70,7 @@ test(".dev.vars.example names every var and secret the standalone server reads",
 
 test("the hosted deploy takes every var, takes no secret, and the workflow passes each setting it takes", () => {
 	const keys = SETTING_NAMES.filter((name) => !DEPLOY_ONLY.includes(name));
-	expect([...keys].sort()).toEqual([...namesOf("var"), ...HOSTED_AS_VAR].sort());
+	expect([...keys].sort() as string[]).toEqual([...namesOf("var"), ...HOSTED_AS_VAR].sort() as string[]);
 	for (const name of SETTING_NAMES) {
 		const passed = new RegExp(`^\\s+${name}: \\$\\{\\{ (?:vars|secrets)\\.${name} \\}\\}$`, "m").test(DEPLOY);
 		expect({ name, passed }).toEqual({ name, passed: true });
