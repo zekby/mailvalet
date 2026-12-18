@@ -328,3 +328,19 @@ test("an inbox lands only in a connected mailbox of its own person", () => {
 	expect(() => insert("y@agents.example.com", USER, INBOX)).toThrow();
 	expect(() => insert(ADDRESS, USER, db.sqlite.prepare("SELECT id FROM mailbox WHERE via_id IS NULL").get()?.id as string)).toThrow();
 });
+
+test("folder recovery does not overwrite a landing move made while the folder was being recreated", async () => {
+	const other = await saveMailbox(env, { userId: USER, address: "other@example.com", name: "other@example.com", username: "other@example.com", secret: "pw" }, { kind: "jmap", sessionUrl: "https://mail.example/jmap", apiUrl: "https://mail.example/api", downloadUrl: "https://mail.example/dl", accountId: "a2" }, NOW);
+	if (!("id" in other)) throw new Error("not saved");
+	landing.folders.splice(2, 1);
+	const makeFolder = landing.makeFolder;
+	landing.makeFolder = async (name) => {
+		const made = await makeFolder(name);
+		db.sqlite.prepare("UPDATE mailbox SET via_id = ?2, folder_id = 'moved-folder' WHERE id = ?1").run(INBOX, other.id);
+		return made;
+	};
+	expect(await deliver(ADDRESS, mail())).toEqual({ retry: "This address cannot take mail now. Try again later." });
+	expect(db.sqlite.prepare("SELECT via_id, folder_id FROM mailbox WHERE id = ?1").get(INBOX)).toEqual({ via_id: other.id, folder_id: "moved-folder" });
+	expect(landing.stored.length).toBe(0);
+	expect(db.sqlite.prepare("SELECT count(*) AS n FROM gate_delivery").get()).toEqual({ n: 0 });
+});

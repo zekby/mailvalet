@@ -63,18 +63,32 @@ test("a domain is proven by its TXT record, and Cloudflare's MX makes it ready t
 	expect((await checkDomain(r.env, USER, added.id, NOW + 120))?.view).toMatchObject({ ownership: "verified", receiving: "failing", sending: "off" });
 });
 
-test("a second person takes a proven domain only once the first person's record is gone; a missing record lapses after days", async () => {
+test("a second person takes a proven domain only once the first person's record is gone, freeing old addresses; a missing record lapses days after first seen missing", async () => {
 	addUser(r.db, "u2");
+	const session = await openSession(new URL(`${ORIGIN}/.well-known/jmap`), basicAuth("me@example.com", PASSWORD));
+	const u2Box = await saveMailbox(r.env, { userId: "u2", address: "u2@example.com", name: "u2@example.com", username: "me@example.com", secret: PASSWORD }, { kind: "jmap", ...session, sessionUrl: `${ORIGIN}/jmap/session` }, NOW);
+	if (!("id" in u2Box)) throw new Error("not saved");
 	const first = await proven(USER);
 	expect((await checkDomain(r.env, USER, first.id, NOW))?.outcome).toBe("verified");
+	const oldInbox = await makeInbox(r.env, { id: USER }, `bot@${OWN}`, r.mailbox, { verified: true }, NOW);
+	if (!("id" in oldInbox)) throw new Error(oldInbox.said);
 	const second = await proven("u2");
 	expect((await checkDomain(r.env, "u2", second.id, NOW))?.outcome).toBe("held_by_another");
 	dns.set(`TXT _mailvalet.${OWN}`, [`"${second.proof}"`]);
 	expect((await checkDomain(r.env, "u2", second.id, NOW))?.outcome).toBe("verified");
 	expect((await domainView(r.db, USER, first.id))?.ownership).toBe("lapsed");
+	expect(await inboxesOf(r.env, USER, NOW)).toEqual([]);
+	expect(await makeInbox(r.env, { id: "u2" }, `bot@${OWN}`, u2Box.id, { verified: true }, NOW)).toHaveProperty("id");
+	// A domain last verified weeks ago still gets three days from the first missing check, and recovers if the proof returns in time.
 	dns.delete(`TXT _mailvalet.${OWN}`);
-	expect((await checkDomain(r.env, "u2", second.id, NOW + DAY))?.view.ownership).toBe("verified");
-	expect((await checkDomain(r.env, "u2", second.id, NOW + 4 * DAY))?.outcome).toBe("lapsed");
+	expect((await checkDomain(r.env, "u2", second.id, NOW + 10 * DAY))?.outcome).toBe("record_missing");
+	expect((await domainView(r.db, "u2", second.id))?.ownership).toBe("verified");
+	dns.set(`TXT _mailvalet.${OWN}`, [`"${second.proof}"`]);
+	expect((await checkDomain(r.env, "u2", second.id, NOW + 12 * DAY))?.outcome).toBe("still_verified");
+	dns.delete(`TXT _mailvalet.${OWN}`);
+	expect((await checkDomain(r.env, "u2", second.id, NOW + 14 * DAY))?.outcome).toBe("record_missing");
+	expect((await domainView(r.db, "u2", second.id))?.ownership).toBe("verified");
+	expect((await checkDomain(r.env, "u2", second.id, NOW + 17 * DAY))?.outcome).toBe("lapsed");
 	// A pending claim that ended gets a new token.
 	const third = await addDomain(r.env, USER, "late.example.com", "cloudflare", NOW);
 	if (!("id" in third)) throw new Error(third.said);

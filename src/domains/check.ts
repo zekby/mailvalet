@@ -4,6 +4,7 @@
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { type Answer, exchangersIn, FOUND, lookup, NO_SUCH_NAME, txtOf } from "../core/dns.ts";
 import { randomId } from "../core/crypto.ts";
+import { sweepAgents } from "../grants/store.ts";
 import { CLAIM_LABEL, CLOUDFLARE_MX, claimValue, type DomainView, domainView, renewClaim } from "./store.ts";
 
 /** A proven domain whose record cannot be found stays its person's this long, so a DNS change or a bad hour does not end it. */
@@ -13,7 +14,7 @@ const REVISION_BYTES = 12;
 /** What one check found. */
 export type Outcome = "verified" | "still_verified" | "record_missing" | "held_by_another" | "lapsed" | "claim_renewed" | "dns_unanswered";
 
-type Stored = { id: string; name: string; ownership: string; sending: string; verifiedAt: number | null; token: string; expiresAt: number };
+type Stored = { id: string; name: string; ownership: string; sending: string; verifiedAt: number | null; failedSince: number | null; token: string; expiresAt: number };
 
 /** Whether DNS answered: a name with records, or no such name. Anything else tells nothing. */
 const answered = (answer: Answer | null): answer is Answer => answer !== null && (answer.status === FOUND || answer.status === NO_SUCH_NAME);
@@ -31,7 +32,8 @@ async function record(db: D1Database, id: string, outcome: Outcome, now: number)
 
 /**
  * Takes the domain for this row when its proof is in DNS. Another person's proven row of the same name lapses first when its own
- * record is gone; while it is there, the domain stays theirs. One batch, and the unique index on proven names holds the rest.
+ * record is gone; while it is there, the domain stays theirs. On takeover, any former owner's inbox rows on the domain go with
+ * their access so the new owner can claim those addresses without seeing historical mail.
  */
 async function take(db: D1Database, row: Stored, proofs: readonly string[], now: number): Promise<Outcome> {
 	const other = await db
@@ -39,23 +41,38 @@ async function take(db: D1Database, row: Stored, proofs: readonly string[], now:
 		.bind(row.name, row.id)
 		.first<{ id: string; token: string }>();
 	if (other && proofs.includes(claimValue(other.token))) return "held_by_another";
+	const { results: formerOwners } = await db
+		.prepare("SELECT DISTINCT user_id AS userId FROM inbox_domain WHERE name = ?1 AND id <> ?2")
+		.bind(row.name, row.id)
+		.all<{ userId: string }>();
 	const revision = randomId(REVISION_BYTES);
 	const steps = [
-		...(other ? [db.prepare("UPDATE inbox_domain SET ownership = 'lapsed', receiving = 'unchecked', sending = 'off', revision = ?2 WHERE id = ?1 AND ownership = 'verified'").bind(other.id, revision)] : []),
+		...(other ? [db.prepare("UPDATE inbox_domain SET ownership = 'lapsed', receiving = 'unchecked', sending = 'off', failed_since = NULL, revision = ?2 WHERE id = ?1 AND ownership = 'verified'").bind(other.id, revision)] : []),
 		db.prepare(
-			`UPDATE inbox_domain SET ownership = 'verified', verified_at = ?2, revision = ?3 WHERE id = ?1
+			`UPDATE inbox_domain SET ownership = 'verified', verified_at = ?2, failed_since = NULL, revision = ?3 WHERE id = ?1
 			 AND NOT EXISTS (SELECT 1 FROM inbox_domain WHERE name = ?4 AND ownership = 'verified' AND id <> ?1) RETURNING id`,
 		).bind(row.id, now, revision, row.name),
+		db.prepare(
+			`DELETE FROM mailbox WHERE via_id IS NOT NULL
+			 AND id IN (SELECT b.mailbox_id FROM inbox_binding b JOIN inbox_domain d ON d.id = b.domain_id WHERE d.name = ?1 AND d.id <> ?2)
+			 AND EXISTS (SELECT 1 FROM inbox_domain WHERE id = ?2 AND ownership = 'verified')`,
+		).bind(row.name, row.id),
 	];
 	const results = await db.batch<{ id: string }>(steps);
-	return results.at(-1)?.results[0] ? "verified" : "held_by_another";
+	const won = Boolean(results[other ? 1 : 0]?.results[0]);
+	if (won) await Promise.all(formerOwners.map((owner) => sweepAgents(db, owner.userId, now)));
+	return won ? "verified" : "held_by_another";
 }
 
-/** The owner's proof was not found: a proven domain lapses after LAPSE_SECONDS without it. */
+/** The owner's proof was not found: starts the grace window on first miss, and lapses after LAPSE_SECONDS without it. */
 async function missing(db: D1Database, row: Stored, now: number): Promise<Outcome> {
 	if (row.ownership !== "verified") return "record_missing";
-	if (row.verifiedAt !== null && now - row.verifiedAt < LAPSE_SECONDS) return "record_missing";
-	await db.prepare("UPDATE inbox_domain SET ownership = 'lapsed', receiving = 'unchecked', sending = 'off', revision = ?2 WHERE id = ?1").bind(row.id, randomId(REVISION_BYTES)).run();
+	if (row.failedSince === null) {
+		await db.prepare("UPDATE inbox_domain SET failed_since = ?2 WHERE id = ?1 AND failed_since IS NULL").bind(row.id, now).run();
+		return "record_missing";
+	}
+	if (now - row.failedSince < LAPSE_SECONDS) return "record_missing";
+	await db.prepare("UPDATE inbox_domain SET ownership = 'lapsed', receiving = 'unchecked', sending = 'off', failed_since = NULL, revision = ?2 WHERE id = ?1").bind(row.id, randomId(REVISION_BYTES)).run();
 	return "lapsed";
 }
 
@@ -68,7 +85,7 @@ export async function checkDomain(env: Pick<Env, "DB">, userId: string, id: stri
 	const db = env.DB;
 	const row = await db
 		.prepare(
-			`SELECT d.id, d.name, d.ownership, d.sending, d.verified_at AS verifiedAt, c.token, c.expires_at AS expiresAt
+			`SELECT d.id, d.name, d.ownership, d.sending, d.verified_at AS verifiedAt, d.failed_since AS failedSince, c.token, c.expires_at AS expiresAt
 			 FROM inbox_domain d JOIN domain_claim c ON c.domain_id = d.id WHERE d.id = ?1 AND d.user_id = ?2`,
 		)
 		.bind(id, userId)
@@ -92,7 +109,7 @@ async function outcomeOf(db: D1Database, row: Stored, now: number): Promise<Outc
 	if (!proofs.includes(claimValue(row.token))) return missing(db, row, now);
 	const owned = row.ownership === "verified" ? "still_verified" : await take(db, row, proofs, now);
 	if (owned === "held_by_another") return owned;
-	if (row.ownership === "verified") await db.prepare("UPDATE inbox_domain SET verified_at = ?2 WHERE id = ?1").bind(row.id, now).run();
+	if (row.ownership === "verified") await db.prepare("UPDATE inbox_domain SET verified_at = ?2, failed_since = NULL WHERE id = ?1").bind(row.id, now).run();
 	const mx = await lookup(row.name, "MX");
 	if (answered(mx)) {
 		const receiving = routed(mx) ? "ready" : "failing";

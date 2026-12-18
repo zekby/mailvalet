@@ -5,6 +5,7 @@
 // `draft` (src/gate/scope.ts). The carrier holds the last line of the sending caps (src/domains/names.ts): recipients a mail, and
 // the day's recipients of a person's shared inboxes together.
 import { streamWithin } from "../core/bounded.ts";
+import { randomId } from "../core/crypto.ts";
 import { DAY_SECONDS, type Env, nowSeconds } from "../core/env.ts";
 import { domainOf, inboxSending, OWN_RECIPIENTS_MAX, SHARED_RECIPIENTS_A_DAY, sharedDomains } from "../domains/names.ts";
 import { addressesOf, type MailFull, type Part } from "../mail/model.ts";
@@ -52,20 +53,28 @@ const tooMany = (max: number): MailServerError =>
 const daySpent = (): MailServerError =>
 	new MailServerError("method", `Your inboxes on shared domains wrote to ${SHARED_RECIPIENTS_A_DAY} recipients in the last 24 hours. Try again later.`, "sharedDayCap");
 
+const CLAIM_BYTES = 12;
+
 /**
- * Mails a person's shared inboxes sent in the last 24 hours, the one being sent included: its send slot is taken before it is sent
- * (src/mail/slots.ts). Each answers one sender, so they are its recipients.
+ * Claims one shared-domain send slot for this person in the last 24 hours. Stored in `shared_send` apart from deletable inbox
+ * rows, so removing a shared inbox and making another cannot reset the daily cap.
  */
-async function sharedSentToday(db: D1Database, inboxId: string, now: number): Promise<number> {
-	const n = await db
+async function claimSharedSend(db: D1Database, inboxId: string, now: number): Promise<string | null> {
+	const id = randomId(CLAIM_BYTES);
+	const claimed = await db
 		.prepare(
-			`SELECT count(*) AS n FROM send_slot s JOIN inbox_binding b ON b.mailbox_id = s.mailbox_id
-			 WHERE b.shared IS NOT NULL AND s.user_id = (SELECT user_id FROM mailbox WHERE id = ?1) AND s.at > ?2`,
+			`INSERT INTO shared_send (id, user_id, at)
+			 SELECT ?1, m.user_id, ?3 FROM mailbox m
+			 WHERE m.id = ?2
+			   AND (SELECT count(*) FROM shared_send WHERE user_id = m.user_id AND at > ?4) < ?5
+			 RETURNING id`,
 		)
-		.bind(inboxId, now - DAY_SECONDS)
-		.first<number>("n");
-	return n ?? 0;
+		.bind(id, inboxId, now, now - DAY_SECONDS, SHARED_RECIPIENTS_A_DAY)
+		.first<string>("id");
+	return claimed ?? null;
 }
+
+const releaseSharedSend = (db: D1Database, id: string): Promise<unknown> => db.prepare("DELETE FROM shared_send WHERE id = ?1").bind(id).run();
 
 /** What a failed `send()` means: a refusal before sending, or a send whose outcome is not known. */
 export function sendFailure(error: unknown): MailServerError {
@@ -131,12 +140,15 @@ export function carrierOf(env: Pick<Env, "DB" | "MAIL_OUT" | "INBOX_SENDING" | "
 			if (!mail) throw gone();
 			const max = shared ? 1 : OWN_RECIPIENTS_MAX;
 			if (new Set(addressesOf(mail.to, mail.cc, mail.bcc)).size > max) throw tooMany(max);
-			if (shared && (await sharedSentToday(env.DB, inbox.id, nowSeconds())) > SHARED_RECIPIENTS_A_DAY) throw daySpent();
 			const message = messageOf(inbox.address, mail, await filesOf(server, mail));
+			const claim = shared ? await claimSharedSend(env.DB, inbox.id, nowSeconds()) : null;
+			if (shared && !claim) throw daySpent();
 			try {
 				await out.send(message);
 			} catch (error) {
-				throw sendFailure(error);
+				const failed = sendFailure(error);
+				if (claim && failed.fault !== "unreachable") await releaseSharedSend(env.DB, claim);
+				throw failed;
 			}
 			// The mail left. Taking the draft out only tidies: a failure here must not report the send as failed.
 			await server.destroyMails([outgoing.mailId]).catch(() => undefined);

@@ -86,14 +86,16 @@ async function stamped(key: CryptoKey, inboxId: string, bytes: Uint8Array, end: 
 	return { bytes: joined(bytesOfLatin1(`${line}\r\n${block}`), bytes.subarray(end.head)), from, verified, identity };
 }
 
-/** The inbox's folder on its landing server, made again when it is gone. */
-async function folderOf(env: Env, server: MailServer, inbox: Row): Promise<string> {
+/** The inbox's folder on its landing server, made again when it is gone; null if the inbox moved concurrently. */
+async function folderOf(env: Env, server: MailServer, inbox: Row): Promise<string | null> {
 	const { folders } = await server.shape();
 	if (inbox.folderId && folders.some((folder) => folder.id === inbox.folderId)) return inbox.folderId;
 	const name = folderNameOf(inbox.address, inbox.id);
 	const id = folders.find((folder) => folder.name === name)?.id ?? (await server.makeFolder(name));
-	await env.DB.prepare("UPDATE mailbox SET folder_id = ?2 WHERE id = ?1").bind(inbox.id, id).run();
-	return id;
+	const kept = await env.DB.prepare("UPDATE mailbox SET folder_id = ?2 WHERE id = ?1 AND via_id = ?3 RETURNING folder_id")
+		.bind(inbox.id, id, inbox.viaId)
+		.first<string>("folder_id");
+	return kept ?? null;
 }
 
 export async function receive(env: Env, inbound: Inbound, now: number, opener: Opener = withServer): Promise<Received> {
@@ -137,15 +139,23 @@ export async function receive(env: Env, inbound: Inbound, now: number, opener: O
 	if ("mail" in claim) return claim;
 	if ("writing" in claim) return { retry: IN_FLIGHT };
 	if ("full" in claim) return counted({ retry: BUSY });
-	let id: string;
+	let id: string | null;
 	try {
-		id = await opener(env, landing, async (server) => server.deliver(await folderOf(env, server, inbox), mail.bytes, false));
+		id = await opener(env, landing, async (server) => {
+			const folder = await folderOf(env, server, inbox);
+			if (!folder) return null;
+			return server.deliver(folder, mail.bytes, false);
+		});
 	} catch (error) {
 		// A refusal wrote nothing, so the claim goes. An answer that never came, or a failure of ours, may have written the mail: the
 		// claim stays pending (claim.ts), so it is not written twice.
 		if (!(error instanceof MailServerError)) throw error;
 		if (error.fault !== "unreachable") await release(env.DB, deliveryKey);
 		if (error.fault === "refused") await needsReconnect(env, landing, now);
+		return { retry: LANDING_DOWN };
+	}
+	if (id === null) {
+		await release(env.DB, deliveryKey);
 		return { retry: LANDING_DOWN };
 	}
 	await settle(env.DB, inbox, deliveryKey, id, now, started);

@@ -55,6 +55,7 @@ export async function sweep(db: D1Database, now: number): Promise<Swept> {
 		db.prepare("DELETE FROM hook_retry WHERE due_at < ?1").bind((now - DAY_SECONDS) * 1000),
 		// A send counts for 24 hours (src/mail/slots.ts).
 		db.prepare("DELETE FROM send_slot WHERE at < ?1").bind(now - SLOT_KEEP_DAYS * DAY_SECONDS),
+		db.prepare("DELETE FROM shared_send WHERE at < ?1").bind(now - SLOT_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM gate_delivery WHERE at < ?1").bind(now - DELIVERY_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM telegram_link WHERE expires_at <= ?1").bind(now),
 		db.prepare("DELETE FROM domain_operation WHERE at < ?1").bind(recordsBefore),

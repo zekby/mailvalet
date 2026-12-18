@@ -16,6 +16,7 @@ CREATE TABLE inbox_domain (
 	config_enc TEXT,
 	revision TEXT NOT NULL,
 	verified_at INTEGER,
+	failed_since INTEGER,
 	checked_at INTEGER,
 	created_at INTEGER NOT NULL
 );
@@ -59,6 +60,15 @@ CREATE TRIGGER inbox_binding_retire AFTER DELETE ON inbox_binding WHEN OLD.reser
 BEGIN
 	INSERT OR IGNORE INTO inbox_reservation (key, at) VALUES (OLD.reserve_key, unixepoch());
 END;
+
+-- Shared-domain sends counted per person for 24 hours, kept apart from deletable inbox rows so deleting and re-making shared
+-- inboxes cannot reset the daily cap (src/gate/carrier.ts). Swept after SLOT_KEEP_DAYS (src/guards/sweep.ts).
+CREATE TABLE shared_send (
+	id TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+	at INTEGER NOT NULL
+);
+CREATE INDEX shared_send_user ON shared_send (user_id, at);
 
 -- What was done with a domain and how it ended: each check of its DNS, by codes only (src/domains/check.ts). The person reads the
 -- newest in the panel. Kept 30 days.
