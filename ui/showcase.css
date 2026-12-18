@@ -12,7 +12,7 @@
 	.shield-limit { display: flex; align-items: flex-start; gap: 8px; margin-top: 20px; max-width: 48rem; color: var(--muted-foreground); }
 	.shield-limit .icon { flex: none; margin-top: 2px; color: var(--warning); }
 
-	.providers-lead { max-width: 40rem; margin-top: 12px; color: var(--muted-foreground); }
+	.providers-lead, .inboxes-lead { max-width: 40rem; margin-top: 12px; color: var(--muted-foreground); }
 	.providers-table { margin-top: 32px; overflow-x: auto; border: 1px solid var(--border); border-radius: 24px; background: var(--card); }
 	.providers-table table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5rem; }
 	.providers-table :is(th, td) { padding: 14px 24px; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }

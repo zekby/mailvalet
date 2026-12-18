@@ -55,7 +55,7 @@ const PLACES: Record<MailSignIn, (tenant: string) => SignInPlace> = {
 };
 
 /** A tenant id or one of Microsoft's names for many tenants; anything else falls back to `common`. */
-const TENANT = /^[a-z0-9.-]{1,253}$/i;
+export const TENANT = /^[a-z0-9.-]{1,253}$/i;
 
 export type Client = { clientId: string; clientSecret: string };
 

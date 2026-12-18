@@ -93,8 +93,12 @@ export function SelfHostSection({ site }: { site: string }) {
 			<Code>{`git clone ${SOURCE_URL}\ncd mailvalet\nbun install\nbun run setup`}</Code>
 			<p>
 				For a domain of your own, bind it to the Worker as a custom domain in Cloudflare, put it in <code>PUBLIC_URL</code> and set <code>workers_dev</code> to{" "}
-				<code>false</code>. More <code>vars</code>: <code>SENTRY_DSN</code> for error reports (on Cloudflare only), <code>DAILY_CALLS</code> and <code>DAILY_CALLS_ALL</code> for the
-				daily limits.
+				<code>false</code>. Every other setting, such as daily limits, shared inbox domains or error reports, is in <a href="#settings">Settings</a>.
+			</p>
+			<p>
+				Agent inboxes work on every copy: people prove their own domains and bring their own relay, Resend account or SMTP login. For domains on your own
+				Cloudflare account, turn Email Routing on and send their mail to the Worker; to let them, and shared domains, send, bind <code>send_email</code> as{" "}
+				<code>MAIL_OUT</code> in <code>wrangler.jsonc</code>. Docker takes inbox mail through the relay, Resend and MTA doors only.
 			</p>
 			<p>
 				Sign-in with Google or GitHub: put the secrets <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code>, or the same two for{" "}
@@ -110,7 +114,7 @@ export function SelfHostSection({ site }: { site: string }) {
 				Mailvalet also ships a standalone Bun + SQLite server with no Cloudflare account needed. SQLite data persists in <code>/data</code>, and{" "}
 				<code>/healthz</code> answers <code>200 ok</code> once the copy is set up and <code>503</code> before:
 			</p>
-			<Code>{`git clone ${SOURCE_URL}\ncd mailvalet\ncp .dev.vars.example .env\n# Set PUBLIC_URL, CONTACT_EMAIL, TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, and SMTP_* in .env\ndocker compose up -d`}</Code>
+			<Code>{`git clone ${SOURCE_URL}\ncd mailvalet\ncp .dev.vars.example .env\n# Set TOKEN_KEY, AUTH_SECRET, SIGN_IN_ALLOW, SMTP_PASSWORD, and uncomment PUBLIC_URL, CONTACT_EMAIL, MAIL_FROM, SMTP_HOST\ndocker compose up -d`}</Code>
 			<ul>
 				<li>
 					Behind a TLS reverse proxy, set <code>CLIENT_IP_HEADER</code> to the one header the proxy writes the visitor's address in, like{" "}
@@ -121,7 +125,7 @@ export function SelfHostSection({ site }: { site: string }) {
 					The server reaches mail servers, sign-in providers and webhooks at public addresses only: a name that leads to a private, loopback or link-local
 					address is refused, as on Cloudflare.
 				</li>
-				<li>Errors go to the container's log.</li>
+				<li>Every var and secret of <a href="#settings">Settings</a> is a line of <code>.env</code>. Errors go to the container's log.</li>
 			</ul>
 
 			<h3>Updating your copy</h3>
@@ -129,7 +133,7 @@ export function SelfHostSection({ site }: { site: string }) {
 			<Code>{`bun run upgrade\n# or manually:\ngit remote add upstream ${SOURCE_URL}.git   # once\ngit fetch upstream\ngit merge upstream/main`}</Code>
 
 			<h3>On your own machine</h3>
-			<Code>{"cp .dev.vars.example .dev.vars   # fill it in, and add PUBLIC_URL=http://localhost:8787 and CONTACT_EMAIL\nbun run migrate:local\nbun run build:web\nbun run dev"}</Code>
+			<Code>{"cp .dev.vars.example .dev.vars   # fill it in, and uncomment PUBLIC_URL=http://localhost:8787 and CONTACT_EMAIL\nbun run migrate:local\nbun run build:web\nbun run dev"}</Code>
 			<p>
 				Without <code>SMTP_PASSWORD</code>, the sign-in code is printed in the dev server's log. <code>bun test</code> runs everything against an in memory database
 				and a fake JMAP server. The IMAP and SMTP tests need a test mail server; the README says how to start one.

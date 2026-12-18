@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { namesOf } from "../core/env-keys.ts";
 import { cursorInstallUrl, vscodeInstallUrl } from "../core/install-links.ts";
 import { LEVELS } from "../grants/rules.ts";
 import { TOOLS } from "../tools/registry.ts";
@@ -42,6 +43,10 @@ test("docs and llms.txt expose install links, browser keygen, and MCP endpoint",
 	expect(text).not.toContain("Example Operator LLC");
 	for (const tool of TOOLS) expect(text).toContain(`- \`${tool.name}\` (`);
 	for (const level of LEVELS) expect(text).toContain(`- \`${level}\` (${LEVEL_TEXT[level].label}): ${LEVEL_TEXT[level].says}`);
+	// Every setting a copy is told, and where agent inboxes and settings are explained.
+	for (const name of [...namesOf("var"), ...namesOf("secret")]) expect(text).toContain(`- \`${name}\` (`);
+	expect(text).toContain(`${env.PUBLIC_URL}/docs#inboxes`);
+	expect(text).toContain(`${env.PUBLIC_URL}/docs#settings`);
 
 	const sec = await publicPages.request("/.well-known/security.txt", {}, { ...env, OPERATOR: "Example Operator LLC" });
 	expect(sec.status).toBe(200);

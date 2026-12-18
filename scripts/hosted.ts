@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { applyEdits, type JSONPath, modify, parse } from "jsonc-parser";
 import * as z from "zod";
 import { isSiteAddress } from "../src/core/setup.ts";
+import { domainName } from "../src/domains/names.ts";
+import { AUTHSERV_ID } from "../src/mail/verified.ts";
+import { TENANT } from "../src/mailboxes/oauth/places.ts";
 
 const FILE = join(import.meta.dirname, "..", "wrangler.jsonc");
 const FORMAT = { insertSpaces: false, tabSize: 4, eol: "\n" };
@@ -19,6 +22,17 @@ const ALLOWED = z.union([z.literal("*"), z.email(), z.string().regex(/^\*@[^\s@,
 
 /** A set value, trimmed; blank reads as unset. */
 const set = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (typeof value === "string" ? value.trim() || undefined : value), schema);
+/** Comma separated, each entry trimmed and taken by `ok`. */
+const listOf = (ok: (entry: string) => boolean) => z.string().refine((value) => value.split(",").every((entry) => ok(entry.trim())));
+const isDomain = (entry: string): boolean => domainName(entry) !== null;
+/** `login host=authserv-id`, as `trustOf` (src/mail/verified.ts) takes it. */
+const isTrustPair = (entry: string): boolean => {
+	const [login, id, ...extra] = entry.toLowerCase().split("=");
+	return HOST.test(login ?? "") && AUTHSERV_ID.test(id ?? "") && extra.length === 0;
+};
+const SWITCH = z.enum(["on", "off"]);
+/** A daily limit: a positive whole number (src/guards/quota.ts). */
+const DAILY = z.string().regex(/^[1-9][0-9]{0,8}$/);
 
 /** Each setting, and what a value must look like. The optional ones may be unset. */
 const SETTINGS = z.object({
@@ -34,8 +48,20 @@ const SETTINGS = z.object({
 	PLACEMENT_REGION: set(z.string().regex(/^[a-z]+:[a-z0-9-]+$/).optional()),
 	// The Workers Analytics Engine dataset the anonymous counts go to (src/core/metrics.ts). Unset: nothing is counted.
 	METRICS_DATASET: set(z.string().regex(METRICS_DATASET).optional()),
+	// Optional vars of src/core/env-keys.ts, each as the code reads it. Unset: the Worker's own default.
+	TRUSTED_AUTHSERV_IDS: set(listOf(isTrustPair).optional()),
+	PDF_TEXT: set(SWITCH.optional()),
+	DAILY_CALLS: set(DAILY.optional()),
+	DAILY_CALLS_ALL: set(DAILY.optional()),
+	INBOX_DOMAINS: set(listOf(isDomain).optional()),
+	INBOX_PROVISIONING: set(SWITCH.optional()),
+	INBOX_SENDING: set(SWITCH.optional()),
+	INBOX_MX: set(listOf(isDomain).optional()),
+	MICROSOFT_MAIL_TENANT: set(z.string().regex(TENANT).optional()),
 });
 export type Settings = z.output<typeof SETTINGS>;
+/** Every setting the deploy takes, as .github/workflows/deploy.yml passes them. */
+export const SETTING_NAMES = Object.keys(SETTINGS.shape) as (keyof Settings)[];
 
 /** The settings in `env`, or the names of the ones that are missing and malformed. A value is never in what this answers. */
 export function settingsOf(env: Record<string, string | undefined>): { settings: Settings } | { missing: string[]; malformed: string[] } {

@@ -1,10 +1,12 @@
 // /llms.txt: concise machine-readable overview and self-hosting guide for coding agents. The levels and tools are read from the
 // code that enforces them, so this page cannot say another thing than the server does.
 import type { Env } from "../core/env.ts";
+import { ENV_KEYS, namesOf } from "../core/env-keys.ts";
 import { LEVELS, type Level } from "../grants/rules.ts";
 import type { Tool } from "../tools/kit.ts";
 import { TOOLS } from "../tools/registry.ts";
 import { dailyCalls } from "../guards/quota.ts";
+import { CHECK_BYTES_MAX, CHECKS_MAX } from "../mail/sender-check.ts";
 import { DEPLOY_URL, LEVEL_TEXT, levelsFor, SOURCE_URL } from "./ui/site.ts";
 
 const code = (name: string): string => `\`${name}\``;
@@ -17,6 +19,8 @@ const levelLine = (level: Level): string => {
 	return `- ${code(level)} (${LEVEL_TEXT[level].label}): ${LEVEL_TEXT[level].says} Tools: ${tools.join(", ")}.`;
 };
 
+const settingLine = (name: keyof typeof ENV_KEYS): string => `- ${code(name)} (${ENV_KEYS[name].kind}${ENV_KEYS[name].server ? "" : ", Cloudflare only"}): ${ENV_KEYS[name].says}`;
+
 const toolLine = (tool: Tool): string => `- ${code(tool.name)} (${tool.need === "list" ? "any level" : opensAt(tool).map(code).join(", ")}): ${tool.description}`;
 
 export function llmsText(env: Pick<Env, "PUBLIC_URL" | "DAILY_CALLS">): string {
@@ -24,7 +28,7 @@ export function llmsText(env: Pick<Env, "PUBLIC_URL" | "DAILY_CALLS">): string {
 	const calls = dailyCalls(env).toLocaleString("en-US");
 	return `# Mailvalet
 
-> Open-source MCP server giving AI agents scoped access to JMAP or IMAP/SMTP mailboxes, with per-agent rules, human send approvals, and zero mail storage.
+> Open-source MCP server giving AI agents scoped access to JMAP or IMAP/SMTP mailboxes and their own agent inboxes, with per-agent rules, human send approvals, and zero mail storage.
 
 - Source: ${SOURCE_URL}
 - Deploy to Cloudflare (1-click): ${DEPLOY_URL}
@@ -48,6 +52,22 @@ Required settings:
 - \`TOKEN_KEY\`: 32 random bytes, base64 (\`openssl rand -base64 32\`). Seals mailbox app passwords via AES-256-GCM. Keep a backup.
 - \`AUTH_SECRET\`: 48+ random chars (\`openssl rand -base64 48\`). Signs OAuth and browser sessions.
 - \`SIGN_IN_ALLOW\`: Comma-separated emails, \`*@domain\`, or \`*\` for open sign-in. Empty closes sign-in.
+
+Every setting (${site}/docs#settings). A var goes in \`wrangler.jsonc\` \`vars\`, a secret is a Worker secret; with Docker both are lines of \`.env\` (\`.dev.vars.example\` names each):
+
+${[...namesOf("var"), ...namesOf("secret")].map(settingLine).join("\n")}
+
+## Agent inboxes and domains
+
+An agent inbox is an address of its own for agents. Its mail is stamped by the gate and written into a folder of a connected mailbox; its agents read only stamped mail there and send only as it. A person proves a domain with a \`_mailvalet\` TXT record (checked daily; 3 days gone lapses it). Mail comes in through the person's own Cloudflare account (free Email Routing and a relay Worker), their Resend account, this copy's Cloudflare Email Routing, or this copy's MTA (MTA Hooks, \`INBOX_MX\`); it goes out through \`MAIL_OUT\`, their SMTP login, or their Resend key. Shared domains (\`INBOX_DOMAINS\`) give a few reply-only inboxes a person. Inboxes pause and move to another landing mailbox. Guide: ${site}/docs#inboxes
+
+## Panel
+
+Agent webhooks listed by host and ended; browser sessions listed and signed out; activity exported as CSV or JSON Lines (ids and counts); a mailbox's login checked now with its folders and addresses; a waiting send's subject and text edited before the yes, guarded by its revision; each notice mail switched on or off, and a notice webhook signed as Standard Webhooks (kinds and ids only).
+
+## Sender rules
+
+A sender rule counts only a DMARC pass: the mailbox server's own \`Authentication-Results\` under a trusted authserv-id, or, for Microsoft 365, Outlook.com and other servers, Mailvalet's own DKIM and DMARC check over DNS over HTTPS (mail up to ${CHECK_BYTES_MAX / 1_048_576} MiB, ${CHECKS_MAX} mails a call; a search goes on by \`next_offset\`, events tell the rest on a later run).
 
 ## Access levels
 

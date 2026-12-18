@@ -5,6 +5,7 @@ import { CODE_MINUTES, CODE_TRIES } from "../auth/auth.ts";
 import type { Env } from "../core/env.ts";
 import { LINK_MINUTES } from "../mail/files.ts";
 import { SHOWN_MINUTES } from "../telegram/facts.ts";
+import { InboxesSecuritySection } from "./security-inboxes.tsx";
 import { NotCoveredSection } from "./security-limits.tsx";
 import { Article } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
@@ -17,6 +18,8 @@ const SECTIONS = [
 	{ id: "mail-text", label: "Mail written by strangers" },
 	{ id: "password", label: "Your app password" },
 	{ id: "sign-in", label: "Signing in" },
+	{ id: "inboxes", label: "Agent inboxes and domains" },
+	{ id: "panel", label: "Your panel and notices" },
 	{ id: "not", label: "What it does not protect against" },
 	{ id: "report", label: "Report a problem" },
 ] as const;
@@ -46,7 +49,9 @@ export function Security(props: { env: Env }) {
 						the agent sees it. The filter only narrows; the check decides.
 					</li>
 					<li>
-						Sender rules require a DMARC pass: from a trusted mail service, or from Mailvalet's own DKIM and DMARC check of the mail. This verifies the sender's domain. It cannot identify the person who wrote the mail.
+						Sender rules require a DMARC pass: from a trusted mail service, or, for Microsoft 365, Outlook.com and other servers, from Mailvalet's own DKIM and
+						DMARC check of the mail over DNS over HTTPS, with a fixed budget of mails and lookups a call. This verifies the sender's domain. It cannot identify
+						the person who wrote the mail.
 					</li>
 					<li>Sign-in codes, password resets and security alerts are hidden from reading tools unless you show them. Mail from Mailvalet itself is hidden from every agent, so none can sign in to your panel.</li>
 					<li>A grant can end at a set time. One switch pauses every agent at once.</li>
@@ -142,6 +147,7 @@ export function Security(props: { env: Env }) {
 					<li>The pages load nothing from other sites, run no third party script, cannot be framed by another site, and send no referrer.</li>
 				</ul>
 
+				<InboxesSecuritySection />
 				<NotCoveredSection />
 
 				<h2 id="report">Report a problem</h2>

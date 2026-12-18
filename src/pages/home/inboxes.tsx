@@ -1,7 +1,7 @@
-// Agent inboxes (src/gate/README.md), shown only on a copy with a shared domain (INBOX_DOMAINS), where anyone who signs in can make
-// one. The domains stay off the page.
+// Agent inboxes (src/gate/README.md), shown while a copy makes them (INBOX_PROVISIONING not off): on a person's own domain, and on
+// a shared one (INBOX_DOMAINS) only where the copy has one. The shared domains stay off the page.
 import type { Env } from "../../core/env.ts";
-import { sharedDomains } from "../../domains/names.ts";
+import { provisioningOn, SHARED_INBOXES_MAX, sharedDomains } from "../../domains/names.ts";
 import { Icon } from "../ui/bits.tsx";
 
 const POINTS = [
@@ -10,13 +10,24 @@ const POINTS = [
 	{ icon: "icon-[ph--seal-check]", title: "Only what came to it", body: "Its agents read only mail the gate let in for that address, and write only as it." },
 ];
 
-export const offersInboxes = (env: Pick<Env, "INBOX_DOMAINS">): boolean => sharedDomains(env).length > 0;
+type InboxEnv = Pick<Env, "INBOX_DOMAINS" | "INBOX_PROVISIONING">;
 
-export function Inboxes({ env }: { env: Pick<Env, "INBOX_DOMAINS"> }) {
+export const offersInboxes = (env: InboxEnv): boolean => provisioningOn(env);
+
+export function Inboxes({ env }: { env: InboxEnv }) {
 	if (!offersInboxes(env)) return null;
+	const shared = sharedDomains(env).length > 0;
 	return (
 		<section class="wrap inboxes reveal" aria-labelledby="inboxes">
-			<h2 id="inboxes" class="heading-3">Agent inboxes</h2>
+			<div class="flex flex-wrap items-center justify-between gap-4">
+				<h2 id="inboxes" class="heading-3">Agent inboxes</h2>
+				<a class="inline-link title-4" href="/docs#inboxes">How inboxes work <Icon class="icon-[ph--arrow-up-right] size-4" /></a>
+			</div>
+			<p class="body-3 inboxes-lead">
+				Prove your own domain with one DNS record, then bring its mail in for free through your own Cloudflare account, or through your Resend account, and
+				send with your SMTP login or Resend key.
+				{shared ? ` No domain yet? Make up to ${SHARED_INBOXES_MAX} reply-only inboxes on a domain shared here.` : ""}
+			</p>
 			<ul class="columns-three">
 				{POINTS.map((point) => (
 					<li>
