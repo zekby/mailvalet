@@ -21,6 +21,8 @@ export type FakeTelegram = {
 	blocked: Set<number>;
 	/** Bot API methods simulated as failing with 500. */
 	fail: Set<string>;
+	/** Optional hook called before handling a Bot API call, to simulate concurrent updates mid-flight. */
+	onCall?: (method: string, body: Record<string, unknown>) => Promise<void> | void;
 	/** Each message by its id, as it reads after the last edit. */
 	messages: Map<number, Shown>;
 	of: (method: string) => BotCall[];
@@ -50,6 +52,7 @@ export function fakeTelegram(): FakeTelegram {
 		const method = url.pathname.split("/").at(-1) ?? "";
 		const body = typeof init.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
 		fake.calls.push({ method, body });
+		await fake.onCall?.(method, body);
 		if (fake.fail.has(method)) return refused(500, "Internal Server Error: simulated failure");
 		const chat = Number(body.chat_id);
 		if (fake.blocked.has(chat)) return refused(403, "Forbidden: bot was blocked by the user");

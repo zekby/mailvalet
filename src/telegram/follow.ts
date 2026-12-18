@@ -22,7 +22,7 @@ const FOLLOWED = `SELECT t.ask_id AS askId, t.chat_id AS chatId, t.message_id AS
 type Row = { askId: string; chatId: number; messageId: number; shownAt: number | null } & (Ask | { [K in keyof Ask]: null });
 
 /** How the send ended, in the words its message gets; null while it waits or is being sent. */
-function endedOf(ask: Ask | null, now: number): { word: string; reason: string | null } | null {
+export function endedOf(ask: Ask | null, now: number): { word: string; reason: string | null } | null {
 	if (!ask) return { word: ENDED.dropped, reason: null };
 	if (ask.state === "running") return null;
 	if (ask.state === "waiting") return ask.expiresAt <= now ? { word: ENDED.expired, reason: null } : null;

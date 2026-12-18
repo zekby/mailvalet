@@ -1,11 +1,11 @@
 // Edge cases for sends waiting in Telegram: shown draft cleanup when replaced, non-fatal callback acks, and truncated headers.
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { type Ask, asksOf } from "../asks/store.ts";
+import { type Ask, asksOf, decide } from "../asks/store.ts";
 import { NOW, type Rig, USER } from "../testing/mcp.ts";
 import { telegramRig } from "../testing/telegram.ts";
 import { SAY } from "./copy.ts";
 import { SHOWN_MINUTES } from "./facts.ts";
-import { followAsks } from "./follow.ts";
+import { followAsk, followAsks } from "./follow.ts";
 import { setSwitches } from "./link.ts";
 
 afterEach(() => setSystemTime());
@@ -107,4 +107,25 @@ test("a failed Hide keeps shown_at so followAsks still redacts the draft later",
 	expect(r.db.sqlite.prepare("SELECT shown_at FROM telegram_message WHERE ask_id = ?").get(ask.id)).toEqual({
 		shown_at: null,
 	});
+});
+
+test("showDraft redacts a draft whose ask settles mid-edit after its tracking row is removed", async () => {
+	const { r, fake, chat } = await telegramRig();
+	await setSwitches(r.db, USER, { approve: true });
+	const ask = await waitingSend(r);
+	const message = fake.last();
+
+	fake.onCall = async (method) => {
+		if (method !== "editMessageText") return;
+		fake.onCall = undefined;
+		await decide(r.db, USER, ask.id, false, NOW);
+		await followAsk(r.env, ask.id, NOW);
+	};
+
+	await chat.press(message, `show:${ask.id}`);
+	expect(chat.answered()).toBe(SAY.gone);
+	expect(fake.messages.get(message)?.text).toContain("Declined");
+	expect(fake.messages.get(message)?.text).not.toContain(BODY);
+	expect(fake.messages.get(message)?.buttons).toEqual([]);
+	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM telegram_message").get()).toEqual({ n: 0 });
 });

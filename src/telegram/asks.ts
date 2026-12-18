@@ -10,8 +10,8 @@ import { mayTry } from "../guards/attempts.ts";
 import { telegramOn } from "./bot.ts";
 import { SAY } from "./copy.ts";
 import { approvalsOf, factsOf, SHOWN_MINUTES } from "./facts.ts";
-import { followAsk } from "./follow.ts";
-import { askButtons, askSummary, draftView, shownButtons, tooLongButtons, tooLongView } from "./format.ts";
+import { endedOf, followAsk } from "./follow.ts";
+import { askButtons, askSummary, draftView, endedView, shownButtons, tooLongButtons, tooLongView } from "./format.ts";
 import { type Chat, chatOfUser } from "./link.ts";
 import { editIn, sendTo, type Told } from "./send.ts";
 
@@ -73,6 +73,11 @@ export async function showDraft(env: Env, chat: Chat, askId: string, messageId: 
 	}
 	const draft = (await draftsBy(env, chat.userId, [ask])).get(ask.mailboxId)?.get(ask.emailId);
 	if (!draft) return SAY.unreadable;
+	if (!(await keptAs(env.DB, askId, chat.chatId, messageId))) return SAY.notNewest;
+	if (!(await waitingAsk(env.DB, chat.userId, askId, now))) {
+		await followAsk(env, askId, now);
+		return SAY.gone;
+	}
 	const facts = await factsOf(env.DB, ask);
 	const view = draftView(facts, draft, now);
 	if (!view) {
@@ -81,8 +86,16 @@ export async function showDraft(env: Env, chat: Chat, askId: string, messageId: 
 	}
 	// Marked shown only once the person can read it: a press of Send it before that finds nothing shown.
 	if ((await editIn(env, chat.chatId, messageId, view, shownButtons(ask.id))) !== "edited") return SAY.unreadable;
-	await env.DB.prepare("UPDATE telegram_message SET shown_at = ?4 WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3").bind(askId, chat.chatId, messageId, now).run();
-	return undefined;
+	const { meta } = await env.DB.prepare("UPDATE telegram_message SET shown_at = ?4 WHERE ask_id = ?1 AND chat_id = ?2 AND message_id = ?3").bind(askId, chat.chatId, messageId, now).run();
+	if (meta.changes > 0) return undefined;
+	// If the ask settled or the tracked message changed mid-edit, redact the draft at once.
+	const latest = await env.DB.prepare(`SELECT ${ASK_COLUMNS} FROM ask WHERE id = ?1 AND user_id = ?2`).bind(askId, chat.userId).first<Ask>();
+	const ended = endedOf(latest, now);
+	const cleared = await editIn(env, chat.chatId, messageId, ended ? endedView(ended.word, latest ? facts : null, ended.reason) : askSummary(facts, now));
+	if (cleared === "failed") {
+		await env.DB.prepare("INSERT OR IGNORE INTO telegram_message (ask_id, user_id, chat_id, message_id, shown_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(askId, chat.userId, chat.chatId, messageId, now).run();
+	}
+	return ended ? SAY.gone : SAY.notNewest;
 }
 
 /** Hide: the message goes back to the send without its draft. */
