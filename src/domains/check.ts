@@ -1,7 +1,7 @@
 // Checking a person's domain in DNS: the TXT record proves who owns it, its MX whether its mail reaches this copy through its
-// provider. Each check is kept as an outcome code (`domain_operation`), never what DNS said. A domain is one person's at a time: a
-// second person's proof takes it only when the first person's record is gone. The panel checks one now; the daily pass checks
-// every proven one (sweep.ts).
+// provider, and, for a domain on Resend, what Resend found (refresh.ts). Each check is kept as an outcome code
+// (`domain_operation`), never what DNS said. A domain is one person's at a time: a second person's proof takes it only when the
+// first person's record is gone. The panel checks one now; the daily pass checks every proven one (sweep.ts).
 import { DAY_SECONDS, type Env } from "../core/env.ts";
 import { type Answer, exchangersIn, FOUND, lookup, NO_SUCH_NAME, txtOf } from "../core/dns.ts";
 import { randomId } from "../core/crypto.ts";
@@ -10,6 +10,7 @@ import { openProvider } from "./config.ts";
 import type { DomainProvider } from "./names.ts";
 import { record, REVISION_BYTES } from "./operations.ts";
 import { CLAIM_LABEL, claimValue, receivingHosts } from "./providers.ts";
+import { refreshResend } from "./refresh.ts";
 import { type DomainView, domainView, renewClaim } from "./store.ts";
 
 /** A proven domain whose record cannot be found stays its person's this long, so a DNS change or a bad hour does not end it. */
@@ -19,9 +20,21 @@ export const LAPSE_SECONDS = 3 * DAY_SECONDS;
 export type Outcome = "verified" | "still_verified" | "record_missing" | "held_by_another" | "lapsed" | "claim_renewed" | "dns_unanswered";
 
 /** A domain as a check reads it: STORED, by id. */
-export type Stored = { id: string; userId: string; name: string; provider: DomainProvider; ownership: string; verifiedAt: number | null; failedSince: number | null; sealed: string | null; token: string; expiresAt: number };
+export type Stored = {
+	id: string;
+	userId: string;
+	name: string;
+	provider: DomainProvider;
+	ownership: string;
+	verifiedAt: number | null;
+	failedSince: number | null;
+	sealed: string | null;
+	carrierSealed: string | null;
+	token: string;
+	expiresAt: number;
+};
 export const STORED = `SELECT d.id, d.user_id AS userId, d.name, d.provider, d.ownership, d.verified_at AS verifiedAt, d.failed_since AS failedSince, d.config_enc AS sealed,
-	c.token, c.expires_at AS expiresAt FROM inbox_domain d JOIN domain_claim c ON c.domain_id = d.id`;
+	d.carrier_enc AS carrierSealed, c.token, c.expires_at AS expiresAt FROM inbox_domain d JOIN domain_claim c ON c.domain_id = d.id`;
 
 type CheckEnv = Pick<Env, "DB" | "TOKEN_KEY" | "PUBLIC_URL" | "INBOX_MX">;
 
@@ -82,9 +95,10 @@ async function missing(db: D1Database, row: Stored, now: number): Promise<Outcom
 }
 
 /**
- * Checks one domain now and keeps the outcome: its proof, then, once proven, whether its MX reach its provider. Sending through
- * this copy's Cloudflare follows receiving on a `cloudflare` domain, unless the operator suspended it; a person's own SMTP or
- * Resend carrier keeps the state it was set with (sending.ts).
+ * Checks one domain now and keeps the outcome: its proof, then, once proven, whether its MX reach its provider and what Resend
+ * found for a domain on it. Sending through this copy's Cloudflare follows receiving on a `cloudflare` domain, unless the operator
+ * suspended it; a person's own SMTP carrier keeps the state it was set with (sending.ts), and a Resend carrier turns ready once
+ * Resend sends for the domain (refresh.ts).
  */
 export async function checkRow(env: CheckEnv, row: Stored, now: number): Promise<Outcome> {
 	const outcome = await outcomeOf(env, row, now);
@@ -127,5 +141,6 @@ async function outcomeOf(env: CheckEnv, row: Stored, now: number): Promise<Outco
 			.bind(row.id, receiving, randomId(REVISION_BYTES))
 			.run();
 	}
+	await refreshResend(env, row);
 	return owned;
 }

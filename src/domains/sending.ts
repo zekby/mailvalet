@@ -1,6 +1,7 @@
 // Setting how an own domain's inboxes send (README.md, Carriers): this copy's Cloudflare sending, the person's own SMTP server, or
 // their Resend account. A login or key is tried before it is kept: an SMTP login signs in once at the exact host typed and sends
-// nothing; a Resend key must reach the domain in that account. The test sends one mail to the person's own address.
+// nothing; a Resend key must reach the domain in that account, where sending is set on (and receiving only when Resend is also its
+// provider). The test sends one mail to the person's own address.
 import * as z from "zod";
 import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
@@ -61,7 +62,7 @@ async function resendTried(env: Pick<Env, "TOKEN_KEY">, row: Domain, body: Extra
 	const key = body.key ?? (provider?.kind === "resend" ? provider.key : null);
 	if (!key) return { error: "no_key", said: "Give a Resend key for this domain." };
 	try {
-		const domain = await resendDomain(key, row.name);
+		const domain = await resendDomain(key, row.name, { receiving: row.provider === "resend" ? "enabled" : "disabled", sending: "enabled" });
 		return { config: { kind: "resend", key, domainId: domain.id, records: domain.records }, ready: domain.sends };
 	} catch (error) {
 		if (error instanceof ProviderError) return { error: error.code, said: error.message };

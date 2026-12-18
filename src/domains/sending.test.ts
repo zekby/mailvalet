@@ -10,6 +10,7 @@ import { testEnv } from "../testing/mcp.ts";
 import { RESEND_TEST_KEY, type ResendFake, resendFake } from "../testing/resend.ts";
 import { openCarrier } from "./config.ts";
 import { dropSending, type Probe, setSending, testSending } from "./sending.ts";
+import { setProvider } from "./setup.ts";
 import { addDomain } from "./store.ts";
 
 const NOW = 1_800_000_000;
@@ -94,6 +95,8 @@ test("a Resend key must reach the domain in that account; the test mail goes to 
 	resend.verified = false;
 	expect(await setSending(env, USER, id, { kind: "resend", key: RESEND_TEST_KEY }, NOW)).toEqual({ ready: false });
 	expect(state()).toMatchObject({ carrier: "resend", sending: "off" });
+	// The domain's mail comes through a relay: Resend sends only, so it asks for no MX of its own.
+	expect(resend.domains[0]?.capabilities).toEqual({ receiving: "disabled", sending: "enabled" });
 	expect(await testSending(env, USER, "me@example.com", id, NOW)).toEqual({ sent: true });
 	expect(resend.sent).toMatchObject([{ from: "test@agents.example.com", to: ["me@example.com"], subject: "Mailvalet sending test" }]);
 	expect(state().sending).toBe("ready");
@@ -101,6 +104,19 @@ test("a Resend key must reach the domain in that account; the test mail goes to 
 	expect(await testSending(env, USER, "me@example.com", id, NOW)).toMatchObject({ error: "failed", said: "Resend did not take the domain's key." });
 	expect(state().sending).toBe("off");
 	expect(await testSending({ ...env, INBOX_SENDING: "off" }, USER, "me@example.com", id, NOW)).toMatchObject({ error: "not_ready" });
+});
+
+test("Resend as provider and carrier: both on there, and sending ready once its sending records are, while receiving still waits", async () => {
+	await setProvider(env, USER, id, { provider: "resend", key: RESEND_TEST_KEY }, NOW);
+	expect(resend.domains[0]?.capabilities).toEqual({ receiving: "enabled", sending: "disabled" });
+	resend.receives = false;
+	resend.verified = false;
+	expect(await setSending(env, USER, id, { kind: "resend" }, NOW)).toEqual({ ready: false });
+	expect(resend.domains[0]?.capabilities).toEqual({ receiving: "enabled", sending: "enabled" });
+	resend.verified = true;
+	expect(await setSending(env, USER, id, { kind: "resend" }, NOW)).toEqual({ ready: true });
+	expect(state()).toMatchObject({ carrier: "resend", sending: "ready" });
+	expect(resend.seen.filter((one) => one.startsWith("POST /domains/"))).toEqual([]);
 });
 
 test("going back to this copy's Cloudflare forgets the login, and a domain not yet proven sends no test", async () => {

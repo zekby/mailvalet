@@ -70,18 +70,15 @@ test("a relay gets a new secret each time it is set, kept sealed, with its door 
 	expect(await setProvider(env, "u2", id, { provider: "relay" }, NOW)).toMatchObject({ error: "not_found" });
 });
 
-test("Resend: the domain and a webhook to this copy are made in the person's account, and the webhook goes with the provider", async () => {
+test("Resend: the domain, receiving only, and a webhook to this copy are made in the person's account; the webhook goes with the provider", async () => {
 	expect(await setProvider(env, USER, id, { provider: "resend", key: "re_wrongkey_0123456789" }, NOW)).toMatchObject({ error: "provider_refused" });
 	expect(await setProvider(env, USER, id, { provider: "resend", key: RESEND_TEST_KEY }, NOW)).toEqual({ secret: null });
-	expect(resend.domains).toEqual([{ id: "rd1", name: NAME }]);
+	expect(resend.domains).toEqual([{ id: "rd1", name: NAME, capabilities: { receiving: "enabled", sending: "disabled" } }]);
 	expect([...resend.hooks.values()]).toEqual([`https://mailvalet.test/api/inbound/resend/${id}`]);
 	const view = await domainView(env, USER, id);
 	expect(view?.records.map((one) => [one.type, one.name, one.purpose])).toEqual([
 		["TXT", `_mailvalet.${NAME}`, "ownership"],
 		["MX", NAME, "receiving"],
-		["MX", `send.${NAME}`, "sending"],
-		["TXT", `send.${NAME}`, "sending"],
-		["TXT", `resend._domainkey.${NAME}`, "sending"],
 	]);
 	expect(view?.records[1]?.value).toBe(RESEND_MX);
 	expect(JSON.stringify(db.sqlite.prepare("SELECT * FROM inbox_domain").all())).not.toContain(RESEND_TEST_KEY);

@@ -1,13 +1,14 @@
 // Setting how an own domain gets its mail (README.md, Providers): this copy's Cloudflare, the person's relay Worker, their Resend
 // account, or this copy's MTA. A relay gets a new secret, shown once; setting the relay again turns the old one away. Resend gets
-// the domain made in that account and a webhook to this copy. A new provider resets receiving until the next check, and stops
-// sending through this copy's Cloudflare, which only a `cloudflare` domain uses.
+// the domain made in that account, receiving there and sending too when Resend is also its carrier, and a webhook to this copy. A
+// new provider resets receiving until the next check, and stops sending through this copy's Cloudflare, which only a `cloudflare`
+// domain uses.
 import * as z from "zod";
 import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
 import { logFailure } from "../core/logs.ts";
 import { openProvider, type ProviderConfig, RESEND_KEY, sealProvider } from "./config.ts";
-import { type DomainProvider, providersOn } from "./names.ts";
+import { type CarrierKind, type DomainProvider, providersOn } from "./names.ts";
 import { record, REVISION_BYTES } from "./operations.ts";
 import { dropHook, ProviderError, type ProviderFault, resendDomain, resendHook } from "./resend.ts";
 
@@ -25,10 +26,10 @@ export type ProviderSetError = "not_found" | "provider_off" | ProviderFault;
 /** `secret`: a relay's new secret, shown this once. */
 export type ProviderSet = { secret: string | null } | { error: ProviderSetError; said: string };
 
-type Owned = { id: string; name: string; provider: DomainProvider; sealed: string | null };
+type Owned = { id: string; name: string; provider: DomainProvider; carrier: CarrierKind; sealed: string | null };
 
 export async function ownedDomain(db: D1Database, userId: string, id: string): Promise<Owned | null> {
-	return db.prepare("SELECT id, name, provider, config_enc AS sealed FROM inbox_domain WHERE id = ?1 AND user_id = ?2").bind(id, userId).first<Owned>();
+	return db.prepare("SELECT id, name, provider, carrier, config_enc AS sealed FROM inbox_domain WHERE id = ?1 AND user_id = ?2").bind(id, userId).first<Owned>();
 }
 
 /** Where Resend tells this copy of a domain's mail (src/gate/doors/resend.ts). */
@@ -37,7 +38,7 @@ export const resendEndpoint = (env: Pick<Env, "PUBLIC_URL">, domainId: string): 
 async function configOf(env: Pick<Env, "PUBLIC_URL">, row: Owned, body: ProviderBody): Promise<ProviderConfig | null> {
 	if (body.provider === "relay") return { kind: "relay", secret: randomId(SECRET_BYTES) };
 	if (body.provider !== "resend") return null;
-	const domain = await resendDomain(body.key, row.name);
+	const domain = await resendDomain(body.key, row.name, { receiving: "enabled", sending: row.carrier === "resend" ? "enabled" : "disabled" });
 	const hook = await resendHook(body.key, resendEndpoint(env, row.id));
 	return { kind: "resend", key: body.key, domainId: domain.id, webhookId: hook.id, webhookSecret: hook.secret, records: domain.records };
 }

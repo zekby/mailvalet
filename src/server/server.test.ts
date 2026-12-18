@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAssetFetcher } from "./assets.ts";
-import { clientIpOf, health, sweepDue } from "./index.ts";
+import { clientIpOf, createServerEnv, health, sweepDue } from "./index.ts";
 import { memoryRateLimit } from "./rate-limit.ts";
 import { openSqliteD1 } from "./sqlite-d1.ts";
 
@@ -124,6 +124,12 @@ test("the daily sweep is due at the start and whenever 03:17 UTC has passed sinc
 	expect(sweepDue(at("17T03:17:20"), at("18T03:16:00"))).toBe(false);
 	// The minute itself was missed: the next tick after it still sweeps.
 	expect(sweepDue(at("17T03:17:20"), at("18T09:00:00"))).toBe(true);
+});
+
+test("the inbox domain switches and this copy's MTA reach the environment", () => {
+	const raw = { INBOX_DOMAINS: "inbox.example.net", INBOX_PROVISIONING: "off", INBOX_SENDING: "off", INBOX_MX: "mx1.example.net", GATE_HOOK_KEY: "hook-key-0123456789abcdef" };
+	expect(createServerEnv(raw, {} as D1Database, {} as Fetcher)).toMatchObject(raw);
+	expect(createServerEnv({}, {} as D1Database, {} as Fetcher)).toMatchObject({ INBOX_DOMAINS: undefined, INBOX_MX: undefined, GATE_HOOK_KEY: undefined });
 });
 
 test("/healthz says 503 for a copy that is not set up", async () => {

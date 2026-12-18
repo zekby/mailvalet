@@ -13,6 +13,7 @@ panel --POST /domains--> pending, a TXT token (3 days), apexConflict when its MX
       --PUT /domains/:id/sending--> how its inboxes send (Carriers)
       --POST /domains/:id/verify--> DoH: TXT _mailvalet.<domain> = mailvalet-verify=<token> --> verified
                                         every MX one of the provider's hosts --> receiving ready
+                                        on Resend: verify asked, records and sending read again (refresh.ts)
 cron, daily --> recheck the proven domains checked longest ago (sweep.ts)
 ```
 
@@ -28,8 +29,13 @@ How an own domain's mail reaches the gate (`provider`, set with `PUT /domains/:i
 | `mta` | the copy's own MTA (`INBOX_MX`) | its MTA Hooks to `/api/inbound/mta`, with `GATE_HOOK_KEY`; offered only when both are set |
 
 A relay's secret is made each time `relay` is set and answered once; setting it again turns the old one away. `resend` takes the
-person's Resend key, makes or finds the domain there with receiving and sending on, and a webhook to this copy; the webhook goes
-when the provider changes or the domain is removed. A new provider sets receiving back to `unchecked` until the next check.
+person's Resend key, makes or finds the domain there with receiving on (and sending on when `resend` is also its carrier), and a
+webhook to this copy; the webhook goes when the provider changes or the domain is removed. A new provider sets receiving back to
+`unchecked` until the next check.
+
+Resend checks a domain's records only when asked. Each check of a proven domain on Resend (provider or carrier) asks it to verify
+the domain when it has not and is not at it already, and keeps the records Resend asks for now; one Resend domain is asked once.
+Resend failing or refusing leaves the check as DNS found it.
 
 ## Carriers
 
@@ -37,7 +43,9 @@ How an own domain's inboxes send (`carrier`, set with `PUT /domains/:id/sending`
 
 - `cloudflare`: the copy's `MAIL_OUT`, for a `cloudflare` domain only. Ready with receiving.
 - `smtp`: the person's own SMTP login, tried once at the exact host typed (465 TLS or 587 STARTTLS) before it is kept.
-- `resend`: the person's Resend key (the provider's when none is given). Ready once Resend says the domain is verified.
+- `resend`: the person's Resend key (the provider's when none is given), with sending on there, and receiving only when Resend is
+  also the provider. Ready once Resend sends for it: the domain verified, or each of its sending records (SPF, DKIM) while its
+  receiving record still waits. A check turns it ready, never off: a send Resend turns down does that.
 
 `POST /domains/:id/sending/test` sends one mail to the signed-in person's own address and sets an own carrier ready. A login or key
 the carrier turns down at a send stops the domain's sending (`operations.ts`). Shared domains always send through `MAIL_OUT`.
@@ -53,7 +61,8 @@ the carrier turns down at a send stops the domain's sending (`operations.ts`). S
 | `check.ts` | The DNS check: proof, take-over, lapse, claim renewal, MX; each outcome kept as a code (`domain_operation`). |
 | `sweep.ts` | The daily recheck (at most 200 a run) and the lapse notice by mail: the domain's name and a panel link only. |
 | `setup.ts`, `sending.ts` | Setting the provider and the carrier. |
-| `resend.ts` | The person's Resend account: domain, records, webhook, connect link. Every answer read through a schema. |
+| `resend.ts` | The person's Resend account: domain, capabilities, records, verification, webhook, connect link. Every answer read through a schema. |
+| `refresh.ts` | A check's look at Resend: verification asked, records kept, a Resend carrier turned ready. |
 | `connect.ts` | Setup links (`POST /domains/:id/connect`): Domain Connect (`_domainconnect` TXT) and Resend's own link. |
 | `conflict.ts` | `apexConflict`: other MX hosts already on the name, and `agents.<name>` to use instead at the apex. |
 | `hold.ts` | `mayHold`: whether an inbox holds and sends now, from its binding (`inbox_binding`) and its domain. Pure. |

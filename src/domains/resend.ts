@@ -1,6 +1,7 @@
-// A person's own Resend account, reached with their key: the domain made or found there with receiving and sending on, its DNS
-// records, the webhook that tells this copy of new mail, and Resend's own connect link. The key goes only to RESEND_API. Every
-// answer is read through a schema; one that does not fit is a failure, never taken as it came.
+// A person's own Resend account, reached with their key: the domain made or found there with the capabilities it is used for, its
+// DNS records and whether it sends, Resend's verification of it, the webhook that tells this copy of new mail, and Resend's own
+// connect link. The key goes only to RESEND_API. Every answer is read through a schema; one that does not fit is a failure, never
+// taken as it came.
 import { Resend } from "resend";
 import * as z from "zod";
 import type { DnsRecord } from "./config.ts";
@@ -44,7 +45,14 @@ export function answerOf<S extends z.ZodType>(said: Said, schema: S): z.output<S
 }
 
 const ID = z.string().min(1).max(200);
-const RECORD = z.object({ record: z.string(), name: z.string().max(253), type: z.string(), value: z.string().max(4096), priority: z.number().int().min(0).max(65535).optional() });
+const RECORD = z.object({
+	record: z.string(),
+	name: z.string().max(253),
+	type: z.string(),
+	value: z.string().max(4096),
+	priority: z.number().int().min(0).max(65535).optional(),
+	status: z.string().optional(),
+});
 const DOMAIN = z.object({
 	id: ID,
 	name: z.string(),
@@ -70,19 +78,48 @@ function recordOf(domain: string, one: z.infer<typeof RECORD>): DnsRecord | null
 	return { type: one.type as DnsRecord["type"], name: name.toLowerCase(), value: one.value, priority: one.type === "MX" ? (one.priority ?? 10) : null, purpose };
 }
 
+/** What the domain does at Resend: receiving when Resend is its provider, sending when Resend is its carrier. */
+export type Capabilities = { receiving: "enabled" | "disabled"; sending: "enabled" | "disabled" };
 export type ResendDomain = { id: string; records: DnsRecord[]; sends: boolean };
+/** Statuses at which asking Resend to verify again does nothing: done, or at it already. */
+const SETTLED = new Set(["verified", "pending"]);
 
-/** The domain in the person's Resend account, made when it is not there, with receiving and sending on. */
-export async function resendDomain(key: string, name: string): Promise<ResendDomain> {
-	const client = clientOf(key);
-	const known = answerOf(await client.domains.list({ limit: LISTED }), LIST).data.find((one) => one.name.toLowerCase() === name);
-	const capabilities = { receiving: "enabled", sending: "enabled" } as const;
-	const id = known ? known.id : answerOf(await client.domains.create({ name, capabilities }), z.object({ id: ID })).id;
-	if (known) answerOf(await client.domains.update({ id, capabilities }), z.object({ id: ID }));
+/**
+ * Whether Resend sends for the domain: sending is on, and the domain is verified or each of its sending records is, while its
+ * receiving record may still wait (`partially_verified`).
+ */
+function sendsOf(domain: z.infer<typeof DOMAIN>): boolean {
+	if (domain.capabilities?.sending === "disabled") return false;
+	if (domain.status === "verified") return true;
+	const sending = domain.records.filter((one) => PURPOSES[one.record] === "sending");
+	return sending.length > 0 && sending.every((one) => one.status === "verified");
+}
+
+async function readDomain(client: Resend, id: string, name: string): Promise<{ status: string; found: ResendDomain }> {
 	const domain = answerOf(await client.domains.get(id), DOMAIN);
 	if (domain.id !== id || domain.name.toLowerCase() !== name) throw new ProviderError("provider_down", "Resend answered for another domain.");
 	const records = domain.records.flatMap((one) => recordOf(name, one) ?? []);
-	return { id, records, sends: domain.status === "verified" && domain.capabilities?.sending !== "disabled" };
+	return { status: domain.status, found: { id, records, sends: sendsOf(domain) } };
+}
+
+/** The domain in the person's Resend account, made when it is not there, set to `capabilities`. */
+export async function resendDomain(key: string, name: string, capabilities: Capabilities): Promise<ResendDomain> {
+	const client = clientOf(key);
+	const known = answerOf(await client.domains.list({ limit: LISTED }), LIST).data.find((one) => one.name.toLowerCase() === name);
+	const id = known ? known.id : answerOf(await client.domains.create({ name, capabilities }), z.object({ id: ID })).id;
+	if (known) answerOf(await client.domains.update({ id, capabilities }), z.object({ id: ID }));
+	return (await readDomain(client, id, name)).found;
+}
+
+/**
+ * The domain as Resend has it now, read at each check. Resend checks a domain's records only when asked: a domain it has not
+ * verified, and is not checking already, is asked for again, and the next check reads what it found.
+ */
+export async function resendState(key: string, id: string, name: string): Promise<ResendDomain> {
+	const client = clientOf(key);
+	const { status, found } = await readDomain(client, id, name);
+	if (!SETTLED.has(status)) answerOf(await client.domains.verify(id), z.object({ id: ID }));
+	return found;
 }
 
 /** A webhook in the person's Resend account that tells `endpoint` of each mail Resend receives, and its signing secret. */
