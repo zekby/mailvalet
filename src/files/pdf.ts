@@ -33,7 +33,8 @@ export async function pdfText(bytes: Uint8Array, from: Place, charsMax: number, 
 	if (!hasMagic(bytes)) return "not_pdf";
 	const until = Date.now() + READ_MS;
 	const { extractText, getDocumentProxy } = await import("unpdf");
-	const pdf = await getDocumentProxy(bytes, {
+	// PDF.js takes the buffer it is given and detaches it; a copy keeps the caller's bytes readable.
+	const pdf = await getDocumentProxy(bytes.slice(), {
 		// PDF.js warnings would land in the logs and can quote the file.
 		verbosity: 0,
 		useSystemFonts: false,
