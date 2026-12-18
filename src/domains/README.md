@@ -59,13 +59,15 @@ How an own domain's inboxes send (`carrier`, set with `PUT /domains/:id/sending`
 
 - `cloudflare`: the copy's `MAIL_OUT`, for a `cloudflare` domain only. Ready with receiving. Also what a domain without a carrier
   of its own holds: on any other provider it reads and drafts only.
-- `smtp`: the person's own SMTP login, tried once at the exact host typed (465 TLS or 587 STARTTLS) before it is kept.
+- `smtp`: the person's own SMTP login, tried once at the exact host typed (465 TLS or 587 STARTTLS) before it is kept. The panel
+  fills in Cloudflare Email Sending (`smtp.mx.cloudflare.net`, 465, user `api_token`, an API token as the password).
 - `resend`: the person's Resend key (the provider's when none is given), with sending on there, and receiving only when Resend is
   also the provider. Ready once Resend sends for it: the domain verified, or each of its sending records (SPF, DKIM) while its
   receiving record still waits. A check turns it ready, never off: a send Resend turns down does that.
 
 `POST /domains/:id/sending/test` sends one mail to the signed-in person's own address and sets an own carrier ready. A login or key
-the carrier turns down at a send stops the domain's sending (`operations.ts`). Shared domains always send through `MAIL_OUT`.
+the carrier turns down at a send stops the domain's sending (`operations.ts`); a recipient or mail it refuses, or a sign-in answered
+with a 4xx, fails that send only. Shared domains always send through `MAIL_OUT`.
 
 ## Parts
 
