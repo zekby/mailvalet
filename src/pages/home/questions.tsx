@@ -13,7 +13,7 @@ export function Questions({ calls }: { calls: number }) {
 		},
 		{
 			q: "Will my email provider work?",
-			a: "Mailvalet works with JMAP or IMAP and SMTP over TLS using an app password, and with provider sign-in (Microsoft 365, Outlook, Gmail) where enabled on the deployment.",
+			a: "Mailvalet works with JMAP or IMAP and SMTP over TLS using an app password, and with provider sign-in where enabled on the deployment.",
 		},
 		{
 			q: "Can an agent send without asking?",
@@ -33,7 +33,7 @@ export function Questions({ calls }: { calls: number }) {
 		},
 		{
 			q: "How much does it cost?",
-			a: `Self-hosting is free under AGPL-3.0 on Cloudflare's free plan (one Worker and one D1 database). Hosted accounts include up to ${calls.toLocaleString("en-US")} tool calls a day by default, subject to a shared limit.`,
+			a: `Self-hosting is free under AGPL-3.0 on Cloudflare's free plan (one Worker and one D1 database). Hosted accounts include up to ${calls.toLocaleString("en-US")} calls a day by default, subject to a shared limit.`,
 		},
 	];
 	return (
