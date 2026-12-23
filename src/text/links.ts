@@ -3,9 +3,10 @@
 import { Parser } from "htmlparser2";
 import type { MailFull } from "../mail/model.ts";
 
-const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/gi;
+/** An address in a text, and what stands right after it up to a space. */
+const URL_IN_TEXT = /(https?:\/\/[^\s<>"'`)\]]+)(?=([^\s<>]{0,2000}))/gi;
 /** What ends a sentence or a Markdown emphasis, not an address: an agent's plain text is its Markdown. */
-const AFTER = /[.,;:!?*_~|]+$/;
+const AFTER = ".,;:!?*_~|";
 
 /** An address in one spelling; null for one that is no web address. */
 function webAddress(href: string): string | null {
@@ -14,7 +15,17 @@ function webAddress(href: string): string | null {
 	return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
 
-const inText = (text: string): string[] => [...text.matchAll(URL_IN_TEXT)].flatMap((match) => webAddress(match[0].replace(AFTER, "")) ?? []);
+/** An address as a text writes it. Only its reader knows where it ends: at `link`, or further on, up to `longest`. */
+type Written = { link: string; longest: string };
+
+function inText(text: string): Written[] {
+	return [...text.matchAll(URL_IN_TEXT)].flatMap(([, url = "", rest = ""]) => {
+		let end = url.length;
+		while (AFTER.includes(url.charAt(end - 1))) end--;
+		const link = webAddress(url.slice(0, end));
+		return link ? [{ link, longest: webAddress(url + rest) ?? link }] : [];
+	});
+}
 
 /** Where the links of an HTML part lead, and the addresses it writes outside a link. */
 function inHtml(html: string): string[] {
@@ -36,7 +47,7 @@ function inHtml(html: string): string[] {
 		},
 	});
 	parser.end(html);
-	return [...found, ...inText(plain)];
+	return [...found, ...inText(plain).map((one) => one.link)];
 }
 
 /** How many different web links a mail read with its HTML holds; null when the server cut its text, so they cannot all be counted. */
@@ -47,8 +58,9 @@ export function linksIn(mail: Pick<MailFull, "textBody" | "htmlBody" | "bodyValu
 		return value ? [{ ...value, html: part.type.toLowerCase() === "text/html" }] : [];
 	});
 	if (values.some((value) => value.isTruncated)) return null;
-	const links = new Set(values.filter((value) => value.html).flatMap((value) => inHtml(value.value)));
-	// The plain text repeats the HTML's links, where a bracket or a quote may end one early: only what starts no known link is new.
-	for (const link of values.filter((value) => !value.html).flatMap((value) => inText(value.value))) if (![...links].some((known) => known.startsWith(link))) links.add(link);
-	return links.size;
+	const inside = new Set(values.filter((value) => value.html).flatMap((value) => inHtml(value.value)));
+	const written = values.filter((value) => !value.html).flatMap((value) => inText(value.value));
+	// The plain text repeats the HTML's links, and the HTML tells where each ends. Two addresses of the plain text are never one.
+	const repeats = ({ link, longest }: Written) => [...inside].some((known) => known.startsWith(link) && longest.startsWith(known));
+	return new Set([...inside, ...written.filter((one) => !repeats(one)).map((one) => one.link)]).size;
 }

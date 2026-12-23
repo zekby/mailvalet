@@ -1,26 +1,14 @@
-// A mailbox's limits on outreach against the fake mail server: both ways a mail leaves, two agents on one mailbox, and what is kept.
+// A mailbox's limits on outreach against the fake mail server: both ways a mail leaves, and two agents on one mailbox. What is kept
+// of the people reached: reached.test.ts.
 import { expect, test } from "bun:test";
 import { runAsk } from "../asks/run.ts";
 import { asksOf, decide } from "../asks/store.ts";
-import type { Outreach } from "../grants/outreach.ts";
 import { grantedMailboxes } from "../grants/store.ts";
-import { sweep } from "../guards/sweep.ts";
-import { AGENT, type Client, NOW, type Rig, rig, USER } from "../testing/mcp.ts";
-import { MailServerError } from "./server.ts";
-import { rememberDraft } from "./drafts.ts";
-import { reachOf, setOutreach } from "./outreach.ts";
-import { keepSlot, settleSlot, takeSlot } from "./slots.ts";
+import { AGENT, NOW, rig, USER } from "../testing/mcp.ts";
+import { limit, mail, rows } from "../testing/outreach.ts";
 
 const DAY = 86_400;
 const person = (email: string) => ({ name: null, email });
-const limit = async (r: Rig, limits: Outreach) => expect(await setOutreach(r.db, USER, r.mailbox, limits)).toBe(true);
-/** Writes a draft and sends it: the answer of send_mail. */
-async function mail(r: Rig, args: Record<string, unknown>, by: Client = r) {
-	const draft = await by.call("draft_mail", { mailbox: r.mailbox, subject: "Hello", body: "Hi", ...args });
-	if (draft.error) throw new Error(String(draft.error));
-	return by.call("send_mail", { mailbox: r.mailbox, draft: draft.draft });
-}
-const rows = (r: Rig) => Number(r.db.sqlite.prepare("SELECT count(*) AS n FROM outreach").get()?.n);
 
 test("agents that share a mailbox share its day, and answers go on past it", async () => {
 	const r = await rig("full");
@@ -108,66 +96,6 @@ test("two direct sends at once share the last place", async () => {
 	expect(answers.filter((answer) => answer.state === "sent")).toHaveLength(1);
 	expect(r.jmap.sent).toHaveLength(1);
 	expect(rows(r)).toBe(1);
-});
-
-test("a slot is taken only under the limits the draft was checked against, and a mail turned down reaches no one", async () => {
-	const r = await rig("full");
-	await limit(r, { addressDays: 7 });
-	const boxNow = async () => {
-		const [box] = await grantedMailboxes(r.env, USER, AGENT, NOW);
-		if (!box) throw new Error("no mailbox");
-		return box;
-	};
-	const box = await boxNow();
-	const claim = async (emailId: string) => {
-		const draft = { userId: USER, clientId: AGENT, mailboxId: r.mailbox, emailId, createdAt: NOW, replyTo: null };
-		await rememberDraft(r.db, draft, box.authRevision);
-		return takeSlot(r.db, draft, box, await reachOf(r.env, box, ["ada@there.example"]), NOW);
-	};
-	const slot = await claim("d1");
-	expect(slot).not.toBeNull();
-	expect(await claim("d2")).toBeNull();
-	await settleSlot(r.db, slot ?? "", new MailServerError("method", "The server said no."));
-	expect(rows(r)).toBe(0);
-	const unsure = await claim("d3");
-	await settleSlot(r.db, unsure ?? "", new MailServerError("unreachable", "The mail server did not answer."));
-	expect(rows(r)).toBe(1);
-	r.db.sqlite.prepare("DELETE FROM outreach").run();
-	await limit(r, { addressDays: 8 });
-	expect(await claim("d4")).toBeNull();
-});
-
-test("a mail some recipients did not get counts only the others", async () => {
-	const r = await rig("full");
-	await limit(r, { domainDays: 7 });
-	const [box] = await grantedMailboxes(r.env, USER, AGENT, NOW);
-	if (!box) throw new Error("no mailbox");
-	const draft = { userId: USER, clientId: AGENT, mailboxId: r.mailbox, emailId: "d1", createdAt: NOW, replyTo: null };
-	await rememberDraft(r.db, draft, box.authRevision);
-	const reach = await reachOf(r.env, box, ["ada@one.example", "bob@one.example", "cem@two.example"]);
-	const slot = await takeSlot(r.db, draft, box, reach, NOW);
-	expect(rows(r)).toBe(3);
-	await keepSlot(r.db, slot ?? "", reach, ["bob@one.example", "cem@two.example"]);
-	expect(rows(r)).toBe(1);
-	expect((await mail(r, { to: ["dan@one.example"] })).error).toContain("Reached before: one.example");
-	expect((await mail(r, { to: ["cem@two.example"] })).state).toBe("sent");
-});
-
-test("the record holds no address or domain, only while a limit counts, and goes after 90 days", async () => {
-	const r = await rig("full");
-	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");
-	await limit(r, { perMail: 5, links: 5 });
-	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");
-	expect(rows(r)).toBe(0);
-	await limit(r, { perDay: 5, domainDays: 1 });
-	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");
-	expect((await mail(r, { to: ["bob@there.example"] })).error).toContain("there.example");
-	expect(rows(r)).toBe(1);
-	for (const table of ["outreach", "send_slot", "activity"]) expect(JSON.stringify(r.db.sqlite.prepare(`SELECT * FROM ${table}`).all())).not.toContain("there.example");
-	await sweep(r.db, NOW + 90 * DAY);
-	expect(rows(r)).toBe(1);
-	await sweep(r.db, NOW + 90 * DAY + 1);
-	expect(rows(r)).toBe(0);
 });
 
 test("limits that do not fit open nothing", async () => {
