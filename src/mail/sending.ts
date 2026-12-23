@@ -32,8 +32,10 @@ export async function sendableOf(server: MailServer, shape: Shape, emailId: stri
 	};
 }
 
+/** Sends the draft. Refused recipients come back once each, spelled as in `recipients`. */
 export async function sendNow(server: MailServer, draft: Sendable & { identityId: string }): Promise<Sent> {
-	return server.send({ mailId: draft.mail.id, identityId: draft.identityId, draftsId: draft.draftsId, sentId: draft.sentId });
+	const { refused } = await server.send({ mailId: draft.mail.id, identityId: draft.identityId, draftsId: draft.draftsId, sentId: draft.sentId });
+	return { refused: [...new Set(refused.map((one) => one.toLowerCase()))] };
 }
 
 /** What is said of a mail that left to some of its recipients only. It names no address: it is kept in the record. */

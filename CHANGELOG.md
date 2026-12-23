@@ -4,7 +4,7 @@ All notable changes to Mailvalet. Upgrade a self-hosted copy with `bun run upgra
 
 ## Unreleased
 
-- Outreach limits (`src/grants/outreach.ts`): a mailbox or agent inbox can limit mail to people who are not in a received mail it answers, for all its agents together: people in 24 hours and in one hour, people on one mail, days before the same address or domain again, and links. A grant can hold its agent to less (`send.outreachPerDay`). Checked in the same database step as the send, after a yes too; answers never count. Who was reached is kept as keyed hashes only, 90 days, and only while a limit counts past sends. Panel API: `PUT /mailboxes/:id/outreach`. `list_mailboxes` and a manager's `list_connected_mailboxes` tell the limits; only the panel changes a mailbox's. Migration `0007_outreach.sql`.
+- Outreach limits (`src/grants/outreach.ts`): a mailbox or agent inbox can limit mail to people who are not in a received mail it answers, for all its agents together: people in 24 hours, in one hour and on one mail, days before the same address or domain again, and links. A grant can hold its agent to less (`send.outreachPerDay`). Checked in the same database step as the send, after a yes too. Who was reached is kept as keyed hashes only, for 90 days. Panel API: `PUT /mailboxes/:id/outreach`; managers and agents only read the limits. Migration `0007_outreach.sql`.
 - Set up with Cloudflare (`POST /domains/:id/cloudflare`): a one-time Cloudflare token sets up a `relay` domain in one go (its own Worker, Email Routing, the catch-all and the records) or writes a domain's records into its zone. Every check runs first; a foreign MX stops it, a catch-all in use is replaced only when confirmed. The token goes only to the Cloudflare API and is never kept. The panel suggests the way in that fits a domain by its name servers and MX.
 - Connect Microsoft 365, Outlook.com and Gmail mailboxes by signing in at the provider (OAuth 2.0, XOAUTH2 over IMAP and SMTP), off until a copy sets the provider's client (`docs/mailbox-sign-in.md`). Reconnecting by sign-in keeps the mailbox and its grants, whatever login it had. Where a server's results are not trusted (Microsoft and others), a sender rule counts mail whose DKIM and DMARC Mailvalet checks itself (up to 1 MiB, 10 a call); events and retries past that wait, a search goes on by `next_offset`. Entra consent and organization errors are named. Migration `0001_mailbox_oauth.sql`.
 - SMTP checks and sends always sign in, even with no AUTH in the greeting.
@@ -32,27 +32,6 @@ All notable changes to Mailvalet. Upgrade a self-hosted copy with `bun run upgra
 - Migration `0006_panel_controls.sql`: `notify_setting`; `ask.revision`, `edit_lock`, `edit_until`; `ask_alias`; `telegram_message.shown_revision`.
 - `src/core/env-keys.ts` names each key of `Env` as a var, secret or binding; `/docs#settings` and `/llms.txt` list them, and a test holds `wrangler.jsonc`, `.dev.vars.example`, the standalone server and the hosted deploy to it. The hosted deploy takes every var, an optional one checked when set and left out while blank. `MICROSOFT_MAIL_TENANT` is a var. The public pages tell of own-domain inboxes, the panel's controls and the sender check.
 
-## 0.1.0
+## Earlier versions
 
-- Cloudflare Worker MCP server (Hono, D1, better-auth) with 8 scoped mail tools, 11 manager tools (`/mcp/manage`), MCP Tasks, and MCP Events (polled + minute webhooks).
-- JMAP (RFC 8620/8621) and IMAP/SMTP over TLS support with DMARC-verified sender rules and zero mail storage.
-- React + Vite + shadcn management panel (`web/`).
-- One-click **Deploy to Cloudflare** button (`README.md`, landing page, `/docs#self-host`) with fail-closed setup checks (`src/core/setup.ts`).
-- Standalone Bun + SQLite server (`src/server/`), `Dockerfile`, and `docker-compose.yml` for self-hosting without Cloudflare. It reaches public addresses only, and reads the visitor's address from `CLIENT_IP_HEADER` behind a proxy.
-- Interactive terminal setup (`bun run setup`, which keeps existing keys unless `--rotate`) and upstream merge helper (`bun run upgrade`).
-- One-click **Add to Cursor** and **Add to VS Code** MCP install links on `/docs` and in the panel.
-- Browser-local `TOKEN_KEY` and `AUTH_SECRET` generator on `/docs#self-host`.
-- Machine-readable `/llms.txt` and official MCP Registry `server.json`.
-- GitHub Dependabot config and issue templates.
-- Security:
-  - Removing an address from `SIGN_IN_ALLOW` blocks its sessions and credentials until restored.
-  - A mailbox login requires explicit server selection. The panel confirms one discovered destination at a time.
-  - Sender rules require an exact trusted authserv-id for the login host. Operators can configure `TRUSTED_AUTHSERV_IDS`.
-  - Agent key issuance is a separate permission for managers. To enable it, create a manager with that permission in the panel.
-  - A file link, and a call that waits, read the grant again; any change to a grant ends its file links.
-  - A grant whose stored rules do not fit opens nothing until it is saved again.
-  - A grant's sends a day are taken as slots (`send_slot`), a yes is refused while agents are paused, and a yes needs the record of the draft.
-  - `/mcp` and `/mcp/manage` answer only on the host of `PUBLIC_URL`, refuse another site's `Origin`, and read at most 1 MB after the key held. Reads from mail servers and look-ups are bounded.
-  - A new key, a manager, a sign-in method, the `full` level and deleting the account need a sign-in from the last 15 minutes.
-  - `search_mail` uses opaque strings for `offset` and `next_offset`. `list_mailboxes` omits counts when the grant can hide mail in a folder.
-  - Answers are `Cache-Control: no-store`, invocation logs are off, and the deploy workflow builds before the Cloudflare token is in reach.
+- [0.1.0](docs/changelog/0.1.0.md)

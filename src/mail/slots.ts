@@ -67,9 +67,13 @@ export async function slotRefusal(db: D1Database, draft: DraftRow, box: GrantedM
 	return reachedRefusal(reach.limits, box.rules, reach.contacts.length, await reachedOf(db, box, draft.clientId, reach, now), now);
 }
 
-/** The mail left: the slot stays taken. */
-export async function keepSlot(db: D1Database, id: string): Promise<void> {
-	await db.prepare("UPDATE send_slot SET state = 'sent' WHERE id = ?1").bind(id).run();
+/** The mail left: the slot stays taken, and so do the people it reached. Recipients the server refused (`refused`) are given back. */
+export async function keepSlot(db: D1Database, id: string, { contacts }: Reach, refused: readonly string[]): Promise<void> {
+	const missed = contacts.filter((one) => refused.includes(one.address)).map((one) => one.addressKey);
+	await db.batch([
+		db.prepare("UPDATE send_slot SET state = 'sent' WHERE id = ?1").bind(id),
+		db.prepare("DELETE FROM outreach WHERE slot_id = ?1 AND address_key IN (SELECT value FROM json_each(?2))").bind(id, JSON.stringify(missed)),
+	]);
 }
 
 /**

@@ -9,7 +9,7 @@ import { AGENT, type Client, NOW, type Rig, rig, USER } from "../testing/mcp.ts"
 import { MailServerError } from "./server.ts";
 import { rememberDraft } from "./drafts.ts";
 import { reachOf, setOutreach } from "./outreach.ts";
-import { settleSlot, takeSlot } from "./slots.ts";
+import { keepSlot, settleSlot, takeSlot } from "./slots.ts";
 
 const DAY = 86_400;
 const person = (email: string) => ({ name: null, email });
@@ -135,6 +135,22 @@ test("a slot is taken only under the limits the draft was checked against, and a
 	r.db.sqlite.prepare("DELETE FROM outreach").run();
 	await limit(r, { addressDays: 8 });
 	expect(await claim("d4")).toBeNull();
+});
+
+test("a mail some recipients did not get counts only the others", async () => {
+	const r = await rig("full");
+	await limit(r, { domainDays: 7 });
+	const [box] = await grantedMailboxes(r.env, USER, AGENT, NOW);
+	if (!box) throw new Error("no mailbox");
+	const draft = { userId: USER, clientId: AGENT, mailboxId: r.mailbox, emailId: "d1", createdAt: NOW, replyTo: null };
+	await rememberDraft(r.db, draft, box.authRevision);
+	const reach = await reachOf(r.env, box, ["ada@one.example", "bob@one.example", "cem@two.example"]);
+	const slot = await takeSlot(r.db, draft, box, reach, NOW);
+	expect(rows(r)).toBe(3);
+	await keepSlot(r.db, slot ?? "", reach, ["bob@one.example", "cem@two.example"]);
+	expect(rows(r)).toBe(1);
+	expect((await mail(r, { to: ["dan@one.example"] })).error).toContain("Reached before: one.example");
+	expect((await mail(r, { to: ["cem@two.example"] })).state).toBe("sent");
 });
 
 test("the record holds no address or domain, only while a limit counts, and goes after 90 days", async () => {

@@ -1,7 +1,11 @@
 // The tools an agent calls, on a mailbox over IMAP and SMTP against a real server (src/testing/imap.ts).
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import { createMcpHandler } from "@modelcontextprotocol/server";
+import { runAsk } from "../asks/run.ts";
+import { asksOf, decide } from "../asks/store.ts";
+import type { Env } from "../core/env.ts";
 import { setGrants } from "../grants/store.ts";
+import { setOutreach } from "../mail/outreach.ts";
 import type { MailServer } from "../mail/server.ts";
 import { saveMailbox } from "../mailboxes/store.ts";
 import { buildServer } from "../mcp/server.ts";
@@ -19,6 +23,7 @@ live("an agent's tools on a mailbox over IMAP and SMTP", () => {
 	let box: TestMailbox;
 	let friend: TestMailbox;
 	let agent: Client;
+	let env: Env;
 	let mailbox: string;
 	/** The test server takes every recipient: a refusal is planted where the mail server would report it. */
 	const refusing: string[] = [];
@@ -35,7 +40,7 @@ live("an agent's tools on a mailbox over IMAP and SMTP", () => {
 		await seedInbox(box);
 		const db = createD1();
 		addUser(db, USER);
-		const env = testEnv(db);
+		env = testEnv(db);
 		const saved = await saveMailbox(env, { userId: USER, address: ME, name: ME, username: ME, secret: PASSWORD }, { kind: "imap", imapHost: "imap.example.com", smtp: { host: "smtp.example.com", port: 465, secure: true } }, NOW);
 		mailbox = "id" in saved ? saved.id : "";
 		await setGrants(db, USER, AGENT, [{ mailboxId: mailbox, level: "full", rules: { codes: true }, expiresAt: null }], NOW);
@@ -107,6 +112,25 @@ live("an agent's tools on a mailbox over IMAP and SMTP", () => {
 		}
 		expect(await friend.subjects("INBOX")).toContain("For two");
 		expect(((await agent.call("send_mail", { mailbox, draft: draft.draft })) as { error: string }).error).toContain("No such draft");
+	});
+
+	test("a recipient the mail server refused is not counted as reached, sent at once or after a yes", async () => {
+		await setOutreach(env.DB, USER, mailbox, { addressDays: 7 });
+		const write = async (to: string[]) => ((await agent.call("draft_mail", { mailbox, to, subject: "Outreach", body: "Hello." })) as { draft: string }).draft;
+		refusing.push(NOBODY.toUpperCase());
+		try {
+			expect(await agent.call("send_mail", { mailbox, draft: await write([FRIEND, NOBODY]) })).toMatchObject({ state: "sent", to: [FRIEND], refused: [NOBODY] });
+			expect(await agent.call("send_mail", { mailbox, draft: await write(["other@example.com", NOBODY]), ask_first: true })).toMatchObject({ state: "waiting_for_person" });
+			const ask = (await asksOf(env.DB, USER)).find((one) => one.state === "waiting");
+			const running = await decide(env.DB, USER, ask?.id ?? "", true, NOW);
+			if (!running) throw new Error("no ask");
+			expect(await runAsk(env, running, NOW)).toMatchObject({ state: "sent" });
+		} finally {
+			refusing.length = 0;
+		}
+		expect(((await agent.call("send_mail", { mailbox, draft: await write([FRIEND]) })) as { error: string }).error).toContain(`Reached before: ${FRIEND}`);
+		expect(await agent.call("send_mail", { mailbox, draft: await write([NOBODY]) })).toMatchObject({ state: "sent" });
+		await setOutreach(env.DB, USER, mailbox, {});
 	});
 
 	test("it files mail, and learns the new id of a moved mail", async () => {

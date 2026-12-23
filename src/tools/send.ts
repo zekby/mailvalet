@@ -6,7 +6,6 @@ import { noticeAsk } from "../asks/notice.ts";
 import { askOfDraft, dropWaiting, holdSend, settleAsks, waitingSends } from "../asks/store.ts";
 import { draftOf, forgetDraft, rememberDraft } from "../mail/drafts.ts";
 import { sendGate } from "../grants/rules.ts";
-import type { Sent } from "../mail/server.ts";
 import { checkSend, DRAFT_GONE, NO_SENDER, sendableOf, sendNow, someRefused } from "../mail/sending.ts";
 import { CHANGED, keepSlot, settleSlot, slotRefusal, slotsLastDay, takeSlot, turnedDown, UNSURE } from "../mail/slots.ts";
 import { NO_DRAFT } from "./draft.ts";
@@ -65,19 +64,18 @@ export const sendMail = boxTool({
 			const taken = await slotRefusal(env.DB, row, fresh.box, reach, fresh.now);
 			throw taken ? new Limit(taken.message, taken.more, taken.block) : new Limit(CHANGED);
 		}
-		let sent: Sent;
+		let refused: string[];
 		try {
-			sent = await sendNow(server, { ...draft, identityId: draft.identityId });
+			({ refused } = await sendNow(server, { ...draft, identityId: draft.identityId }));
 		} catch (error) {
 			await settleSlot(env.DB, slot, error);
 			if (!turnedDown(error)) throw new Limit(UNSURE);
 			await rememberDraft(env.DB, row, box.authRevision);
 			throw error;
 		}
-		await keepSlot(env.DB, slot);
+		await keepSlot(env.DB, slot, reach, refused);
 		await dropWaiting(env.DB, box.id, args.draft);
 		const base = { draft: args.draft, state: "sent" as const, from: draft.from };
-		const refused = [...new Set(sent.refused.map((one) => one.toLowerCase()))];
 		if (refused.length === 0) return new Told({ ...base, to: draft.recipients }, { draft: args.draft, sent: true });
 		// It left to the others: the draft is gone, and sending again would reach them twice.
 		const to = draft.recipients.filter((one) => !refused.includes(one));

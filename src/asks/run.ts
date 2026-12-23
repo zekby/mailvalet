@@ -70,7 +70,7 @@ export async function runAsk(env: Env, ask: Ask, now: number): Promise<{ state: 
 				if (!(error instanceof MailServerError)) logFailure("send_unsure", error);
 				return end("failed", UNSURE);
 			}
-			await keepSlot(env.DB, slot);
+			await keepSlot(env.DB, slot, reach, refused);
 			return refused.length > 0 ? end("sent", someRefused(refused.length, draft.recipients.length), `Refused: ${refused.join(", ")}.`) : end("sent", null);
 		});
 	} catch (error) {
