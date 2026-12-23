@@ -1,4 +1,4 @@
-// Sending rules and grant expiry in the grant editor: recipients, reply-only, From addresses, daily cap and end time.
+// Sending rules and grant expiry in the grant editor: recipients, reply-only, From addresses, daily cap, outreach share and end time.
 import { EndPicker } from "@/components/grant/end-picker"
 import { PatternInput } from "@/components/grant/pattern-input"
 import { RuleField, Scope, type ShapeQuery, ToggleRule } from "@/components/grant/rule-fields"
@@ -83,28 +83,34 @@ export function SendRules({ draft, set, shape, problems, state, asks }: { draft:
           scope={<Scope label="Sending limit" only={draft.send.perDay.only} onChange={(only) => set("send.perDay", { ...draft.send.perDay, only })} any={`${state.limits.sendsPerDay}`} some="My own" />}
         >
           {draft.send.perDay.only ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={500}
-                  className="w-24"
-                  aria-label="Sending limit"
-                  aria-invalid={problems["send.perDay"] ? true : undefined}
-                  value={draft.send.perDay.count}
-                  placeholder={String(state.limits.sendsPerDay)}
-                  onChange={(event) => set("send.perDay", { only: true, count: event.target.value })}
-                />
-                <span className="text-sm">emails in 24 hours</span>
-              </div>
-              {problems["send.perDay"] ? <FieldError>{problems["send.perDay"]}</FieldError> : null}
-            </div>
+            <Amount label="Sending limit" unit="emails in 24 hours" placeholder={String(state.limits.sendsPerDay)} value={draft.send.perDay.count} problem={problems["send.perDay"]} onChange={(count) => set("send.perDay", { only: true, count })} />
+          ) : null}
+        </RuleField>
+
+        <RuleField
+          title="Outreach limit"
+          description="How many people this agent may write to who are not in an email it answers. The mailbox's own outreach limits, under Mailboxes, count all its agents."
+          problem={problems["send.outreachPerDay"]}
+          scope={<Scope label="Outreach limit" only={draft.send.outreachPerDay.only} onChange={(only) => set("send.outreachPerDay", { ...draft.send.outreachPerDay, only })} any="Mailbox's" some="Lower" />}
+        >
+          {draft.send.outreachPerDay.only ? (
+            <Amount label="Outreach limit" unit="people in 24 hours" placeholder="10" value={draft.send.outreachPerDay.count} problem={problems["send.outreachPerDay"]} onChange={(count) => set("send.outreachPerDay", { only: true, count })} />
           ) : null}
         </RuleField>
       </FieldGroup>
     </FieldSet>
+  )
+}
+
+function Amount({ label, unit, placeholder, value, problem, onChange }: { label: string; unit: string; placeholder: string; value: string; problem: string | undefined; onChange: (count: string) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <Input type="number" inputMode="numeric" min={1} max={500} className="w-24" aria-label={label} aria-invalid={problem ? true : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <span className="text-sm">{unit}</span>
+      </div>
+      {problem ? <FieldError>{problem}</FieldError> : null}
+    </div>
   )
 }
 

@@ -2,6 +2,7 @@
 // The mail server is asked for folder names only, never for mail.
 import * as z from "zod";
 import type { Env } from "../core/env.ts";
+import { OUTREACH, outreachOf } from "../grants/outreach.ts";
 import { pathOf } from "../mail/model.ts";
 import { MailServerError } from "../mail/server.ts";
 import { needsReconnect } from "../mailboxes/reconnect.ts";
@@ -35,6 +36,7 @@ const ROW = z.strictObject({
 	address: z.string(),
 	state: z.enum(MAILBOX_STATES),
 	agents: z.number().describe("Agents with access to it now"),
+	outreach: OUTREACH.optional().describe("The person's limits on mail to people who did not write first, for all its agents together. Changed only in the panel"),
 	folders: z.array(FOLDER).optional(),
 	sends_as: z.array(z.string()).optional().describe("The addresses a `send.from` rule chooses from"),
 	note: z.string().optional(),
@@ -66,14 +68,16 @@ export const listConnectedMailboxes = manageTool({
 	output: { mailboxes: z.array(ROW) },
 	run: async ({ env, manager, now }, { mailbox }) => {
 		const { results } = await env.DB.prepare(
-			`SELECT ${mailboxColumns("m")}, (SELECT count(*) FROM "grant" g WHERE g.user_id = ?1 AND g.mailbox_id = m.id AND (g.expires_at IS NULL OR g.expires_at > ?2)) AS agents
+			`SELECT ${mailboxColumns("m")}, (SELECT outreach FROM mailbox WHERE id = m.id) AS outreachStored, (SELECT count(*) FROM "grant" g WHERE g.user_id = ?1 AND g.mailbox_id = m.id AND (g.expires_at IS NULL OR g.expires_at > ?2)) AS agents
 			 FROM mailbox_seen m WHERE m.user_id = ?1 AND (?3 IS NULL OR m.id = ?3 OR lower(m.address) = lower(?3)) ORDER BY m.address COLLATE NOCASE, m.id`,
 		)
 			.bind(manager.userId, now, mailbox?.trim() ?? null)
-			.all<Mailbox & { agents: number }>();
+			.all<Mailbox & { agents: number; outreachStored: string }>();
 		const mailboxes = await Promise.all(
 			results.map(async (box): Promise<Row> => {
-				const row: Row = { mailbox: box.id, address: named(box.address), state: box.error ? "needs_reconnect" : "ready", agents: box.agents };
+				const outreach = outreachOf(box.outreachStored);
+				const limited = outreach && Object.keys(outreach).length > 0;
+				const row: Row = { mailbox: box.id, address: named(box.address), state: box.error ? "needs_reconnect" : "ready", agents: box.agents, ...(limited ? { outreach } : {}) };
 				return mailbox === undefined || box.error ? row : { ...row, ...(await shapeOf(env, box, now)) };
 			}),
 		);

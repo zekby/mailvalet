@@ -26,6 +26,7 @@ No tool here does these, whatever the key:
 | Resuming after a pause | The pause is the person's stop. A manager can pause; while paused it only looks and takes away. |
 | Making, changing or removing a manager | A key that could make keys would outlive its own removal. `src/panel/routes/managers.ts` needs the browser session, signed in within the last minutes (`recent` in `src/auth/session.ts`). |
 | Connecting or removing a mailbox | A mailbox password or provider sign-in never passes through a model. |
+| Changing a mailbox's limits on outreach | They hold every agent of the mailbox to what its address can bear (`src/grants/outreach.ts`). `list_connected_mailboxes` tells them. |
 | Making, pausing, moving or removing an agent inbox, or who may write to it | It decides which strangers' mail lands in the person's mailbox, and where (`src/gate/`). |
 | Adding, checking or removing an inbox domain | It decides which addresses can receive and send on the person's name (`src/domains/`). |
 | Setting a domain's provider or carrier, sending its test mail, or asking its setup links | It takes a relay secret, a Resend key or an SMTP password, and moves where the domain's mail comes and goes (`src/domains/setup.ts`, `src/domains/sending.ts`). |

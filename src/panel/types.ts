@@ -4,6 +4,7 @@ import type * as z from "zod";
 import type { Detail, Outcome } from "../mcp/activity.ts";
 import type { Shield, ShieldGroup, ShieldKind } from "../core/shield.ts";
 import type { AskState } from "../asks/store.ts";
+import type { Outreach } from "../grants/outreach.ts";
 import type { Level, Rules } from "../grants/rules.ts";
 import type { Provider } from "../auth/providers.ts";
 import type { ActivityCounts } from "./queries/activity.ts";
@@ -27,7 +28,7 @@ import type { TelegramState } from "../telegram/link.ts";
 
 export type * from "./types-inboxes.ts";
 export type * from "./types-controls.ts";
-export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
+export type { ActivityCounts, AgentName, AgentRow, AgentsOnly, AgentsSort, AsksOnly, AskState, Counts, DayCount, Detail, DraftView, GrantRow, GrantView, Level, MailboxAuth, MailProvider, MailSignIn, MailboxesOnly, MailboxesSort, MailboxRow, MailboxView, ManagerRow, May, Named, NewManager, Outcome, Outreach, OverviewDays, Provider, Rules, Shield, ShieldGroup, ShieldKind, TelegramState };
 
 /** Seconds since 1970, as every time in the contract. */
 export type Seconds = number;

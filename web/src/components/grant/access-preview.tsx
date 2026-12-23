@@ -56,7 +56,10 @@ export function AccessPreview({ grant, shape, limit }: { grant: GrantBody | null
           {recipients(rules.send)}.
           {rules.send?.from && <p>From {rules.send.from.join(", ")}.</p>}
         </Row>
-        <Row icon={MailPlusIcon}>Up to {many(rules.send?.perDay ?? limit, "email")} per 24 hours.</Row>
+        <Row icon={MailPlusIcon}>
+          Up to {many(rules.send?.perDay ?? limit, "email")} per 24 hours.
+          {rules.send?.outreachPerDay && <p>Outreach to up to {many(rules.send.outreachPerDay, "person", "people")} per 24 hours.</p>}
+        </Row>
       </>}
       <Row icon={CalendarClockIcon}>{expiresAt ? "Expires " + when(expiresAt) : "Until you revoke access"}</Row>
     </ul>

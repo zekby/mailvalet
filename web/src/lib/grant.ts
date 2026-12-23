@@ -21,7 +21,7 @@ export type Draft = {
   codes: boolean
   trash: boolean
   junk: boolean
-  send: { to: Narrow<string>; replyOnly: boolean; from: Narrow<string>; perDay: Count }
+  send: { to: Narrow<string>; replyOnly: boolean; from: Narrow<string>; perDay: Count; outreachPerDay: Count }
   expiresAt: Seconds | null
 }
 
@@ -44,7 +44,7 @@ export function draftOf(grant: GrantView | null): Draft {
     codes: rules.codes ?? false,
     trash: rules.trash ?? false,
     junk: rules.junk ?? false,
-    send: { to: narrow(rules.send?.to), replyOnly: rules.send?.replyOnly ?? false, from: narrow(rules.send?.from), perDay: count(rules.send?.perDay, "") },
+    send: { to: narrow(rules.send?.to), replyOnly: rules.send?.replyOnly ?? false, from: narrow(rules.send?.from), perDay: count(rules.send?.perDay, ""), outreachPerDay: count(rules.send?.outreachPerDay, "") },
     expiresAt: grant?.expiresAt ?? null,
   }
 }
@@ -70,7 +70,7 @@ const kept = <T extends object>(rules: T): T => Object.fromEntries(Object.entrie
 export function rulesFrom(draft: Draft): Rules {
   const parts = partsOf(draft.level)
   if (!parts.view) return {}
-  const send = parts.send ? kept({ to: listOf(draft.send.to), replyOnly: draft.send.replyOnly, from: listOf(draft.send.from), perDay: countOf(draft.send.perDay) }) : {}
+  const send = parts.send ? kept({ to: listOf(draft.send.to), replyOnly: draft.send.replyOnly, from: listOf(draft.send.from), perDay: countOf(draft.send.perDay), outreachPerDay: countOf(draft.send.outreachPerDay) }) : {}
   return kept({
     folders: listOf(draft.folders),
     from: listOf(draft.from),
@@ -83,13 +83,14 @@ export function rulesFrom(draft: Draft): Rules {
   })
 }
 
-const isCount = (field: string) => field === "days" || field === "send.perDay"
+const isCount = (field: string) => field === "days" || field === "send.perDay" || field === "send.outreachPerDay"
 
 /** Words for a schema refusal, by the field it is about. */
 function sayFor(field: string, issue: z.core.$ZodRawIssue): string | undefined {
   if (issue.code === "too_small" && isCount(field)) return "Give a whole number, at least 1."
   if (issue.code === "too_big" && field === "days") return "At most 3650 days (10 years)."
   if (issue.code === "too_big" && field === "send.perDay") return "At most 500 mails a day."
+  if (issue.code === "too_big" && field === "send.outreachPerDay") return "At most 500 people a day."
   if (issue.code === "invalid_type" && isCount(field)) return "Give a whole number."
   if (issue.code === "too_small") return field === "folders" || field === "send.from" ? "Pick at least one, or choose all." : "Add at least one, or choose anyone."
   if (issue.code === "too_big") return "At most 50."

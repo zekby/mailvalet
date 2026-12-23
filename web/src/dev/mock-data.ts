@@ -1,6 +1,6 @@
 // The made-up person of `bun run dev:mock`: a few mailboxes and agents written by hand, and a crowd of generated ones, so every
 // list has more than one page.
-import type { ActivityView, AskView, GrantView, MailboxShape, MailboxView } from "../../../src/panel/types.ts"
+import type { ActivityView, AskView, GrantView, MailboxShape, MailboxView, Outreach } from "../../../src/panel/types.ts"
 
 export const DAY = 86_400
 export const now = () => Math.floor(Date.now() / 1000)
@@ -50,6 +50,9 @@ export const shapes: Record<string, MailboxShape> = {
     addresses: ["sam@northwind.studio", "invoices@northwind.studio"],
   },
 }
+
+/** The outreach limits of mailboxes and agent inboxes that have some, by id. */
+export const limits = new Map<string, Outreach>([["mb_work", { perDay: 20, perHour: 5, perMail: 3, addressDays: 7, domainDays: 1, links: 2, known: ["*@northwind.studio"] }]])
 
 const sample = new URLSearchParams(location.search).get("sample")
 export const studio = sample === "studio"

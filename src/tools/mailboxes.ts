@@ -2,6 +2,7 @@
 import * as z from "zod";
 import type { Env } from "../core/env.ts";
 import { iso } from "../core/env.ts";
+import { outreachLine } from "../grants/outreach.ts";
 import { allows, LEVELS, SEND_PER_DAY, sendGate } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { type Counts, pathOf, type Shape } from "../mail/model.ts";
@@ -29,6 +30,7 @@ const SENDS = z.strictObject({
 	only_to: ADDRESSES.optional(),
 	reply_only: z.boolean(),
 	per_day: z.number(),
+	outreach: z.string().optional().describe("Limits on mail to people who did not write first"),
 });
 /** Left out when rules narrow the mail this agent sees (`seesWholeFolders`). */
 const COUNT = z.number().optional();
@@ -58,12 +60,14 @@ function sends(box: GrantedMailbox, mail: Shape): z.infer<typeof SENDS> | undefi
 	if (!allows(box.level, box.rules, "send")) return undefined;
 	const send = box.rules.send ?? {};
 	const own = mail.identities.map((identity) => identity.email);
+	const outreach = outreachLine(box.outreach, send.outreachPerDay);
 	return {
 		mode: sendGate(box.level) === "run" ? "immediate" : "ask_first",
 		as: send.from ? own.filter((address) => send.from?.includes(address)) : own,
 		...(send.to ? { only_to: send.to } : {}),
 		reply_only: send.replyOnly === true,
 		per_day: send.perDay ?? SEND_PER_DAY,
+		...(outreach ? { outreach } : {}),
 	};
 }
 

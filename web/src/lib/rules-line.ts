@@ -15,6 +15,7 @@ export function rulesLine(level: Level, rules: Rules): string {
     if (send.to) said.push(`recipients matching ${few(send.to, 1)}`)
     if (send.replyOnly) said.push("replies only")
     if (send.perDay) said.push(`${many(send.perDay, "mail")} a day`)
+    if (send.outreachPerDay) said.push(`outreach to ${many(send.outreachPerDay, "person", "people")} a day`)
   }
   return said.join(", ")
 }

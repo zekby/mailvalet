@@ -4,8 +4,10 @@ import { setCookie } from "hono/cookie";
 import * as z from "zod";
 import { mayTry } from "../../guards/attempts.ts";
 import { nowSeconds } from "../../core/env.ts";
+import { OUTREACH } from "../../grants/outreach.ts";
 import { sweepAgents } from "../../grants/store.ts";
 import { pathOf } from "../../mail/model.ts";
+import { setOutreach } from "../../mail/outreach.ts";
 import { MailServerError } from "../../mail/server.ts";
 import { connectMailbox } from "../../mailboxes/connect.ts";
 import { checkMailbox } from "../../mailboxes/health.ts";
@@ -89,6 +91,10 @@ export const mailboxRoutes = new Hono<PanelEnv>()
 		await forgetSignIn(c.env, removed);
 		return c.body(null, 204);
 	})
+	/** The limits on outreach of a connected mailbox or an agent inbox, all of them at once: one left out is no limit. */
+	.put("/mailboxes/:id/outreach", body(OUTREACH), async (c) =>
+		(await setOutreach(c.env.DB, c.get("user").id, c.req.param("id"), c.req.valid("json"))) ? c.body(null, 204) : c.json(NOT_FOUND, 404),
+	)
 	.post("/mailboxes/:id/test", async (c) => {
 		const user = c.get("user");
 		const box = await mailboxOf(c.env.DB, user.id, c.req.param("id"));

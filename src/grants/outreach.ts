@@ -51,19 +51,35 @@ export function strangersOf(out: Outgoing, own: readonly string[], limits: Outre
 	return [...new Set(out.recipients.map(normalize))].filter((address) => !met.has(address) && !matches(limits.known ?? [], address));
 }
 
+/** The limits in words for an agent (list_mailboxes); null when none is set. */
+export function outreachLine(limits: Outreach, share: number | undefined): string | null {
+	const said = [
+		share === undefined ? null : `${people(share)} in 24 hours for this agent`,
+		limits.perDay === undefined ? null : `${people(limits.perDay)} in 24 hours for all agents of this mailbox together`,
+		limits.perHour === undefined ? null : `${people(limits.perHour)} in one hour for all together`,
+		limits.perMail === undefined ? null : `${people(limits.perMail)} on one mail`,
+		limits.addressDays === undefined ? null : `the same address once in ${days(limits.addressDays)}`,
+		limits.domainDays === undefined ? null : `the same domain once in ${days(limits.domainDays)}, public mail providers aside`,
+		limits.links === undefined ? null : links(limits.links),
+	].filter((one) => one !== null);
+	if (said.length === 0) return null;
+	return `${WHAT} At most: ${said.join("; ")}.${limits.known ? ` Never outreach: ${limits.known.join(", ")}.` : ""}`;
+}
+
 const WHAT = "Outreach is mail to people who are not in a received mail it answers.";
 const people = (n: number): string => (n === 1 ? "1 person" : `${n} people`);
 const days = (n: number): string => (n === 1 ? "1 day" : `${n} days`);
+const links = (n: number): string => (n === 1 ? "1 link" : `${n} links`);
 
-/** Why the mail itself is past the limits, whoever was reached before. `links`: null when the mail is too long to count them all. */
-export function mailRefusal(limits: Outreach, strangers: number, links: number | null): Said | null {
+/** Why the mail itself is past the limits, whoever was reached before. `linked`: its links, null when the mail is too long to count them all. */
+export function mailRefusal(limits: Outreach, strangers: number, linked: number | null): Said | null {
 	if (strangers === 0) return null;
 	if (limits.perMail !== undefined && strangers > limits.perMail)
 		return new Said(`One outreach mail from this mailbox may reach ${people(limits.perMail)}, and this draft reaches ${strangers}. ${WHAT} Write it again with draft_mail to fewer. ${PANEL}`, null, "outreach_people");
 	if (limits.links === undefined) return null;
-	if (links === null) return new Said("This draft is too long to count its links, and outreach from this mailbox has a link limit. Write it again shorter with draft_mail.", null, "outreach_links");
-	if (links > limits.links)
-		return new Said(`An outreach mail from this mailbox may hold ${limits.links === 1 ? "1 link" : `${limits.links} links`}, and this draft holds ${links}. ${WHAT} Write it again with fewer links with draft_mail. ${PANEL}`, null, "outreach_links");
+	if (linked === null) return new Said("This draft is too long to count its links, and outreach from this mailbox has a link limit. Write it again shorter with draft_mail.", null, "outreach_links");
+	if (linked > limits.links)
+		return new Said(`An outreach mail from this mailbox may hold ${links(limits.links)}, and this draft holds ${linked}. ${WHAT} Write it again with fewer links with draft_mail. ${PANEL}`, null, "outreach_links");
 	return null;
 }
 

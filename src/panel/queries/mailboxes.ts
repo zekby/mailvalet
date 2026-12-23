@@ -1,5 +1,6 @@
 // The panel's list of connected mailboxes, a page at a time (agent inboxes: src/panel/routes/inboxes.ts). D1 searches, narrows and orders it, so the list stays quick with many mailboxes.
 import type { Agent } from "../../grants/store.ts";
+import { type Outreach, outreachOf } from "../../grants/outreach.ts";
 import type { MailboxAuth } from "../../mailboxes/providers.ts";
 import type { Mailbox } from "../../mailboxes/store.ts";
 import { facesOf } from "./faces.ts";
@@ -36,6 +37,8 @@ export type MailboxRow = MailboxView & {
 	inboxes: number;
 	/** The calls that reached it on each trend day, oldest first. */
 	calls: number[];
+	/** Its limits on outreach. Null: the stored ones do not fit, so no agent opens it until they are saved again. */
+	outreach: Outreach | null;
 };
 export type MailboxesAsk = { q: string; only: MailboxesOnly | null; sort: MailboxesSort; page: number };
 export type MailboxesFound = {
@@ -64,7 +67,7 @@ landed AS (
 	FROM mailbox i LEFT JOIN held ON held.mailbox_id = i.id WHERE i.user_id = ?1 AND i.via_id IS NOT NULL GROUP BY i.via_id
 ),
 listed AS (
-	SELECT m.id, m.address, m.session_url AS sessionUrl, m.error, m.auth, m.created_at AS createdAt, coalesce(held.agents, 0) AS agents, coalesce(called.recent, 0) AS recent,
+	SELECT m.id, m.address, m.session_url AS sessionUrl, m.error, m.auth, m.outreach, m.created_at AS createdAt, coalesce(held.agents, 0) AS agents, coalesce(called.recent, 0) AS recent,
 		coalesce(landed.inboxes, 0) AS inboxes, coalesce(landed.inboxAgents, 0) AS inboxAgents
 	FROM mailbox m LEFT JOIN held ON held.mailbox_id = m.id LEFT JOIN called ON called.mailbox_id = m.id LEFT JOIN landed ON landed.landingId = m.id
 	WHERE m.user_id = ?1 AND m.via_id IS NULL AND (?4 = '' OR instr(lower(m.address), lower(?4)) > 0)
@@ -90,9 +93,9 @@ export async function mailboxesPage(db: D1Database, userId: string, ask: Mailbox
 		async (offset) =>
 			(
 				await db
-					.prepare(`${LISTED} SELECT id, address, sessionUrl, error, auth, createdAt, agents, inboxes FROM listed ${ask.only ? `WHERE ${ONLY[ask.only]}` : ""} ORDER BY ${ORDER[ask.sort]} LIMIT ?5 OFFSET ?6`)
+					.prepare(`${LISTED} SELECT id, address, sessionUrl, error, auth, outreach, createdAt, agents, inboxes FROM listed ${ask.only ? `WHERE ${ONLY[ask.only]}` : ""} ORDER BY ${ORDER[ask.sort]} LIMIT ?5 OFFSET ?6`)
 					.bind(...bound, MAILBOXES_PAGE, offset)
-					.all<Stored & { agents: number; inboxes: number }>()
+					.all<Stored & { agents: number; inboxes: number; outreach: string }>()
 			).results,
 	);
 	const ids = listed.rows.map((row) => row.id);
@@ -100,7 +103,7 @@ export async function mailboxesPage(db: D1Database, userId: string, ask: Mailbox
 	const counts = await counted;
 	return {
 		page: listed.page,
-		rows: listed.rows.map((row) => ({ ...viewOf(row), agents: row.agents, faces: faces.get(row.id) ?? [], inboxes: row.inboxes, calls: trends.get(row.id) ?? [] })),
+		rows: listed.rows.map((row) => ({ ...viewOf(row), agents: row.agents, faces: faces.get(row.id) ?? [], inboxes: row.inboxes, calls: trends.get(row.id) ?? [], outreach: outreachOf(row.outreach) })),
 		total: counts[ask.only ?? "all"],
 		counts,
 	};

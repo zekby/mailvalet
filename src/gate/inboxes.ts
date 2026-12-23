@@ -5,6 +5,7 @@ import { type Binding, bindingApart, HOLD_COLUMNS, HOLD_JOIN, type Hold, type Ho
 import { MailServerError } from "../mail/server.ts";
 import { type Accept, acceptOf } from "./accept.ts";
 import { DELIVERED, turnedAwayKey } from "./claim.ts";
+import { type Outreach, outreachOf } from "../grants/outreach.ts";
 import { moveInbox } from "./move.ts";
 
 const HOUR_SECONDS = 3600;
@@ -17,6 +18,8 @@ export type InboxRow = {
 	/** `reconnect`: the landing mailbox needs its password. `rule`: the stored sender rule does not fit, so no mail is let in. */
 	problem: "reconnect" | "rule" | null;
 	accept: Accept | null;
+	/** Its limits on outreach. Null: the stored ones do not fit, so no agent opens it until they are saved again. */
+	outreach: Outreach | null;
 	/** Agents with access to it now. */
 	agents: number;
 	/** Mails let in and turned away in the last 24 hours. */
@@ -55,12 +58,12 @@ export async function removeInbox(db: D1Database, userId: string, id: string): P
 	return (await db.prepare("DELETE FROM mailbox WHERE id = ?1 AND user_id = ?2 AND via_id IS NOT NULL RETURNING id").bind(id, userId).first()) !== null;
 }
 
-type Stored = Binding & { id: string; userId: string; address: string; landingId: string; landingAddress: string; error: string | null; accept: string; agents: number; taken: number; turnedAway: number; createdAt: number };
+type Stored = Binding & { id: string; userId: string; address: string; landingId: string; landingAddress: string; error: string | null; accept: string; outreach: string; agents: number; taken: number; turnedAway: number; createdAt: number };
 
 export async function inboxesOf(env: { DB: D1Database } & HoldEnv, userId: string, now: number): Promise<InboxRow[]> {
 	const { results } = await env.DB
 		.prepare(
-			`SELECT m.id, m.user_id AS userId, m.address, l.id AS landingId, l.address AS landingAddress, l.error, m.accept, m.created_at AS createdAt, ${HOLD_COLUMNS},
+			`SELECT m.id, m.user_id AS userId, m.address, l.id AS landingId, l.address AS landingAddress, l.error, m.accept, m.outreach, m.created_at AS createdAt, ${HOLD_COLUMNS},
 				(SELECT count(*) FROM "grant" g WHERE g.user_id = ?1 AND g.mailbox_id = m.id AND (g.expires_at IS NULL OR g.expires_at > ?2)) AS agents,
 				(SELECT count(*) FROM activity a WHERE a.user_id = ?1 AND a.mailbox_id = m.id AND a.tool = ?3 AND a.at > ?2 - ?4) AS taken,
 				(SELECT coalesce(sum(n), 0) FROM attempt WHERE key = ?5 || m.id AND hour > (?2 - ?4) / ?6) AS turnedAway
@@ -77,6 +80,7 @@ export async function inboxesOf(env: { DB: D1Database } & HoldEnv, userId: strin
 			landing: { id: row.landingId, address: row.landingAddress },
 			problem: row.error === "reconnect" ? "reconnect" : accept ? null : "rule",
 			accept,
+			outreach: outreachOf(row.outreach),
 			agents: row.agents,
 			taken: row.taken,
 			turnedAway: row.turnedAway,

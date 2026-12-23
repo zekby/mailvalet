@@ -2,7 +2,7 @@
 import type { ActivityCounts, ActivityView, AgentPage, AgentRow, AgentsPage, AsksOnly, AsksPage, Counts, GrantPage, GrantRow, GrantsPage, MailboxesPage, MailboxRow, Named, Outcome, ShieldKind } from "../../../src/panel/types.ts"
 import { lastDays } from "../../../src/panel/queries/days.ts"
 import { activity, weekOf } from "./mock-activity.ts"
-import { agents, asks, mailboxes, type MockAgent, now, studio } from "./mock-data.ts"
+import { agents, asks, limits, mailboxes, type MockAgent, now, studio } from "./mock-data.ts"
 
 const LEVEL_ORDER = ["codes", "read", "draft", "ask", "full"] as const
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0)
@@ -50,7 +50,7 @@ export function mailboxesPage(query: URLSearchParams): MailboxesPage {
     .map((box, index): MailboxRow => {
       const held = agents.filter((agent) => agent.grants.some((grant) => grant.mailboxId === box.id))
       const calls = studio ? weekOf("mailboxId", box.id) : Array.from({ length: 7 }, (_, day) => (box.problem ? 0 : (index * 17 + day * 23) % 80))
-      return { ...box, agents: held.length, faces: held.slice(0, 3).map(({ clientId, name, keyed }) => ({ clientId, name, keyed })), inboxes: 0, calls }
+      return { ...box, agents: held.length, faces: held.slice(0, 3).map(({ clientId, name, keyed }) => ({ clientId, name, keyed })), inboxes: 0, calls, outreach: limits.get(box.id) ?? {} }
     })
     .filter((row) => holds(row.address, query.get("q")))
   const fits = { all: () => true, broken: (row: MailboxRow) => row.problem !== null, unused: (row: MailboxRow) => row.agents === 0 }

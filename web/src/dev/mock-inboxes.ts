@@ -1,11 +1,11 @@
 // Agent inboxes for `bun run dev:mock` (mock.ts), on the made-up domains of mock-domain-data.ts: an active one, a paused one, one
 // on the shared domain, and one whose domain lapsed. What each holds is read from its domain each time, as the Worker does.
 import type { InboxBody, InboxRow, Inboxes, NewInboxBody } from "../../../src/panel/types.ts"
-import { DAY, mailboxes, now } from "./mock-data.ts"
+import { DAY, limits, mailboxes, now } from "./mock-data.ts"
 import { holdOf, inboxDomains } from "./mock-domain-data.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
 
-type MockInbox = Omit<InboxRow, "hold"> & { paused: boolean }
+type MockInbox = Omit<InboxRow, "hold" | "outreach"> & { paused: boolean }
 
 const home = { id: "mb_home", address: "sam@rivers.family" }
 const work = { id: "mb_work", address: "sam@northwind.studio" }
@@ -33,7 +33,7 @@ export function dropInboxesOn(name: string) {
 export function inboxAnswer(method: string, path: string, body: unknown): Response | null {
   let match: RegExpMatchArray | null
   if (method === "GET" && path === "/inboxes") {
-    const rows: InboxRow[] = inboxes.map(({ paused, ...row }) => ({ ...row, hold: holdOf(row.address, paused) }))
+    const rows: InboxRow[] = inboxes.map(({ paused, ...row }) => ({ ...row, outreach: limits.get(row.id) ?? {}, hold: holdOf(row.address, paused) }))
     return json({ rows, domains: inboxDomains(), landings: mailboxes.map((box) => ({ id: box.id, name: box.address })), max: 50, sends: true } satisfies Inboxes)
   }
   if (method === "POST" && path === "/inboxes") {

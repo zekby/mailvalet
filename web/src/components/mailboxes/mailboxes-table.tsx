@@ -1,5 +1,5 @@
 // The rows of the mailboxes list, with a live check, its folders and addresses, a new login, and removing one.
-import { ActivityIcon, EllipsisIcon, FolderTreeIcon, KeyRoundIcon, PlugZapIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
+import { ActivityIcon, EllipsisIcon, FolderTreeIcon, KeyRoundIcon, MegaphoneIcon, PlugZapIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 import { cn } from "cn"
@@ -7,6 +7,7 @@ import { AgentFace, MailboxFace } from "@/components/face"
 import { Week } from "@/components/overview/overview-charts"
 import { Pager } from "@/components/list-bits"
 import { MailboxShape } from "@/components/mailboxes/mailbox-shape"
+import { OutreachDialog, outreachSaid } from "@/components/mailboxes/outreach-dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -60,6 +61,8 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
   const activity = `/panel/activity?mailbox=${encodeURIComponent(row.id)}`
   const [open, setOpen] = useState(false)
   const [looking, setLooking] = useState(false)
+  const [limiting, setLimiting] = useState(false)
+  const limited = outreachSaid(row.outreach)
   const remove = useRemoveMailbox()
   const test = useTestMailbox()
   const check = () =>
@@ -73,7 +76,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
         <MailboxFace address={row.address} server={row.server} className="size-9" />
         <div className="min-w-0 wrap-anywhere">
           <p className="font-semibold">{row.address}</p>
-          <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">{row.server}</p>
+          <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">{row.server}{limited ? ` · ${limited}` : ""}</p>
         </div>
       </div>
       {row.problem ? (
@@ -103,6 +106,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
             <DropdownMenuItem render={<Link to={activity} />}><ActivityIcon /> View activity</DropdownMenuItem>
             <DropdownMenuItem disabled={test.isPending} onClick={check}><PlugZapIcon /> Test connection</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setLooking(true)}><FolderTreeIcon /> Folders &amp; addresses</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setLimiting(true)}><MegaphoneIcon /> Outreach limits</DropdownMenuItem>
             <DropdownMenuItem onClick={reconnect}><KeyRoundIcon /> {row.problem ? "Reconnect" : "Update login"}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => setOpen(true)}><Trash2Icon /> Remove mailbox</DropdownMenuItem>
@@ -110,6 +114,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
         </DropdownMenu>
       </div>
       <MailboxShape id={row.id} address={row.address} open={looking} close={() => setLooking(false)} />
+      {limiting ? <OutreachDialog id={row.id} address={row.address} limits={row.outreach} onOpenChange={setLimiting} /> : null}
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

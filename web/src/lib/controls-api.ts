@@ -1,6 +1,6 @@
 // Calls to /api/panel for the panel's controls (src/panel/types-controls.ts), through the Worker's own route types like api.ts.
 import { parseResponse } from "hono/client"
-import type { DraftEditBody, ExportQuery, NotificationsBody } from "../../../src/panel/types.ts"
+import type { DraftEditBody, ExportQuery, NotificationsBody, Outreach } from "../../../src/panel/types.ts"
 import { client, seg } from "./api.ts"
 
 /** How long a downloaded file's address stays open after its click: the browser reads it first. */
@@ -16,6 +16,7 @@ export const controlsApi = {
   revokeSession: (id: string) => parseResponse(client.sessions[":id"].$delete(of(id))),
   revokeOthers: () => parseResponse(client.sessions["revoke-others"].$post()),
   testMailbox: (id: string) => parseResponse(client.mailboxes[":id"].test.$post(of(id))),
+  setOutreach: (id: string, json: Outreach) => parseResponse(client.mailboxes[":id"].outreach.$put({ ...of(id), json })),
   editDraft: (id: string, json: DraftEditBody) => parseResponse(client.asks[":id"].draft.$patch({ ...of(id), json })),
   notifications: () => parseResponse(client.notifications.$get()),
   setNotifications: (json: NotificationsBody) => parseResponse(client.notifications.$put({ json })),

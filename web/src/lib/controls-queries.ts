@@ -1,7 +1,7 @@
 // What the panel reads and changes for its controls, cached by TanStack Query beside queries.ts: an agent's webhooks, the browsers
-// signed in, the activity export, a mailbox's live check, a waiting send's draft edit and the person's notices.
+// signed in, the activity export, a mailbox's live check and outreach limits, a waiting send's draft edit and the person's notices.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { DraftEditBody, Notifications } from "../../../src/panel/types.ts"
+import type { DraftEditBody, Notifications, Outreach } from "../../../src/panel/types.ts"
 import { controlsApi, downloadActivity } from "./controls-api.ts"
 import { keys } from "./queries.ts"
 
@@ -36,6 +36,15 @@ export const useExportActivity = () => useMutation({ mutationFn: downloadActivit
 export function useTestMailbox() {
   const client = useQueryClient()
   return useMutation({ mutationFn: controlsApi.testMailbox, onSettled: () => client.invalidateQueries({ queryKey: keys.mailboxes }) })
+}
+
+/** The limits of a mailbox or an agent inbox: either list may hold it. */
+export function useSetOutreach() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, limits }: { id: string; limits: Outreach }) => controlsApi.setOutreach(id, limits),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: keys.mailboxes }), client.invalidateQueries({ queryKey: keys.inboxes })]),
+  })
 }
 
 /** An edit moves the send to a new draft: the sends are read again, refused or not, so a stale view gives way to the new one. */

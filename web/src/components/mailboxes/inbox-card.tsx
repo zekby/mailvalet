@@ -1,8 +1,9 @@
 // One agent inbox on the Agent inboxes tab: where it lands, who may write to it, what it holds now, and a switch that pauses it.
-import { ArrowRightLeftIcon, ShieldCheckIcon, Trash2Icon } from "lucide-react"
+import { ArrowRightLeftIcon, MegaphoneIcon, ShieldCheckIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { MoveDialog } from "@/components/mailboxes/inbox-move"
 import { SendersDialog, sendersLine } from "@/components/mailboxes/inbox-senders"
+import { OutreachDialog, outreachSaid } from "@/components/mailboxes/outreach-dialog"
 import { StatePill } from "@/components/mailboxes/state-pill"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -28,11 +29,13 @@ function statesOf(row: InboxRow): Said[] {
   else if (!row.hold.sends) states.push({ tone: "idle", label: "Read & draft only" })
   else states.push({ tone: "ok", label: "Takes mail and sends" })
   if (row.hold.kind === "shared") states.push({ tone: "idle", label: "Shared domain, replies only" })
+  const limited = outreachSaid(row.outreach)
+  if (limited) states.push({ tone: row.outreach ? "idle" : "wait", label: limited })
   if (row.problem) states.push({ tone: "wait", label: PROBLEM[row.problem] })
   return states
 }
 
-type Open = "move" | "senders" | "remove" | null
+type Open = "move" | "senders" | "outreach" | "remove" | null
 
 export function InboxCard({ row, landings }: { row: InboxRow; landings: Named[] }) {
   const [open, setOpen] = useState<Open>(null)
@@ -76,6 +79,12 @@ export function InboxCard({ row, landings }: { row: InboxRow; landings: Named[] 
           <Button size="xs" variant="outline" onClick={() => setOpen("senders")}>
             <ShieldCheckIcon data-icon="inline-start" /> Senders
           </Button>
+          {/* On a shared domain an inbox only answers, so it has no outreach to limit. */}
+          {row.hold?.kind === "shared" ? null : (
+            <Button size="xs" variant="outline" onClick={() => setOpen("outreach")}>
+              <MegaphoneIcon data-icon="inline-start" /> Outreach
+            </Button>
+          )}
           <Button size="xs" variant="ghost" className="text-destructive" onClick={() => setOpen("remove")}>
             <Trash2Icon data-icon="inline-start" /> Remove
           </Button>
@@ -83,6 +92,7 @@ export function InboxCard({ row, landings }: { row: InboxRow; landings: Named[] 
       </div>
       {open === "move" ? <MoveDialog row={row} landings={landings} onOpenChange={close} /> : null}
       {open === "senders" ? <SendersDialog row={row} onOpenChange={close} /> : null}
+      {open === "outreach" ? <OutreachDialog id={row.id} address={row.address} limits={row.outreach} onOpenChange={close} /> : null}
       {open === "remove" ? <RemoveInbox row={row} onOpenChange={close} /> : null}
     </li>
   )

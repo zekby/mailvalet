@@ -21,6 +21,10 @@ export const SHIELD_LABELS = {
   send_reply: "Replies only",
   send_to: "Recipients",
   send_cap: "Daily send limit",
+  outreach_people: "Outreach: people per email",
+  outreach_links: "Outreach: links",
+  outreach_repeat: "Outreach: written to recently",
+  outreach_cap: "Outreach limit",
   manager: "Manager permission",
 } as const satisfies Record<ShieldKind, string>
 

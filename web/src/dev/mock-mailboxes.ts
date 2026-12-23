@@ -1,7 +1,7 @@
 // Connected mailboxes for `bun run dev:mock` (mock.ts): connecting one by app password or a provider's sign-in, and removing one.
 import { providerOfHost } from "../../../src/mailboxes/providers.ts"
-import type { ApiError, ConnectBody, MailProvider, MailSignIn, ProviderAnswer, SignInBody } from "../../../src/panel/types.ts"
-import { agents, mailboxes, now, shapes } from "./mock-data.ts"
+import type { ApiError, ConnectBody, MailProvider, MailSignIn, Outreach, ProviderAnswer, SignInBody } from "../../../src/panel/types.ts"
+import { agents, limits, mailboxes, now, shapes } from "./mock-data.ts"
 import { empty, gone, json, refuse } from "./mock-http.ts"
 import { mailboxesPage } from "./mock-lists.ts"
 
@@ -40,6 +40,10 @@ export function mailboxAnswer(method: string, path: string, query: URLSearchPara
     else mailboxes.push({ id: `mb_${mailboxes.length + 1}`, address: sent.address, server: auth === "google" ? "imap.gmail.com" : "outlook.office365.com", problem: null, auth, createdAt: now() })
     // The real answer is the provider's consent page; the mock comes straight back as if it had answered yes.
     return json({ url: "/panel/mailboxes?connected=1" })
+  }
+  if (method === "PUT" && (match = path.match(/^\/mailboxes\/([^/]+)\/outreach$/))) {
+    limits.set(match[1]!, body as Outreach)
+    return empty()
   }
   if (method === "DELETE" && (match = path.match(/^\/mailboxes\/([^/]+)$/))) {
     const index = mailboxes.findIndex((box) => box.id === match![1])
