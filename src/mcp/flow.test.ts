@@ -494,10 +494,11 @@ test("a send the mail server turned down gives its slot back, one it did not ans
 	const r = await rig("full", { send: { perDay: 2 } });
 	const [box] = await grantedMailboxes(r.env, USER, AGENT, NOW);
 	if (!box) throw new Error("Expected a mailbox");
+	const reach = { contacts: [], limits: box.outreach, stored: box.outreachStored };
 	const claim = async (emailId: string, at = NOW) => {
 		const draft = { userId: USER, clientId: AGENT, mailboxId: r.mailbox, emailId, createdAt: NOW, replyTo: null };
 		await rememberDraft(r.db, draft, box.authRevision);
-		return takeSlot(r.db, draft, box, { contacts: [], limits: box.outreach, stored: box.outreachStored }, at);
+		return takeSlot(r.db, draft, box, reach, at);
 	};
 	const left = () => slotsLastDay(r.db, USER, AGENT, r.mailbox, NOW);
 	await settleSlot(r.db, (await claim("d1")) ?? "", new MailServerError("method", "The server said no."));
@@ -509,7 +510,7 @@ test("a send the mail server turned down gives its slot back, one it did not ans
 	expect(await claim("d4")).toBeNull();
 	const later = await claim("d4", NOW + DAY + 1);
 	expect(later).not.toBeNull();
-	await keepSlot(r.db, later ?? "");
+	await keepSlot(r.db, later ?? "", reach, []);
 	expect(r.db.sqlite.prepare("SELECT state, count(*) AS n FROM send_slot GROUP BY state ORDER BY state").all()).toEqual([{ state: "sent", n: 1 }, { state: "unsure", n: 2 }]);
 });
 
