@@ -5,8 +5,9 @@ import type { Env } from "../core/env.ts";
 import { Article } from "./ui/bits.tsx";
 import { Page } from "./ui/layout.tsx";
 import { operatorOf } from "./ui/site.ts";
+import { OUTREACH_KEEP_DAYS } from "../grants/outreach.ts";
 
-export const UPDATED = "December 18, 2026";
+export const UPDATED = "December 23, 2026";
 
 export function Privacy(props: { env: Env }) {
 	const contact = props.env.CONTACT_EMAIL;
@@ -38,6 +39,10 @@ export function Privacy(props: { env: Env }) {
 					<li>
 						<strong>Drafts and approvals:</strong> the ids of drafts agents wrote, and of sends waiting for your yes, with their state. Answered sends are dropped
 						after 30 days.
+					</li>
+					<li>
+						<strong>Outreach limits:</strong> the limits you set on a mailbox, with the addresses you list as known. While one of them counts past sends, whom your
+						agents wrote to, only as keyed hashes of the address and its domain, with the agent and the time. Kept {OUTREACH_KEEP_DAYS} days.
 					</li>
 					<li>
 						<strong>Webhooks:</strong> when an agent subscribes to new mail events, the agent, mailbox, encrypted webhook address and signing secret, folder

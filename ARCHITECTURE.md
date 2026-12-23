@@ -22,7 +22,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/mcp/` | `POST /mcp`, the server, the call gate (`call.ts`), MCP Tasks, activity. |
 | `src/tools/` | The 8 tools (`README.md`: answer names). `kit.ts` is the contract. |
 | `src/manage/` | `POST /mcp/manage`: a manager's 11 tools (`README.md`). No mail tool. |
-| `src/grants/` | Permission `rules.ts` (pure) and D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
+| `src/grants/` | Permission `rules.ts`, `outreach.ts` limits (pure), D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
 | `src/mail/` | Neutral `server.ts` and `model.ts`, DMARC `verified.ts`, DKIM `dkim.ts`, sending, drafts, day slots, file links. |
 | `src/jmap/` | Mail server over JMAP. |
 | `src/imap/` | Mail server over IMAP and SMTP, loaded when needed. Mail id: folder, UIDVALIDITY, UID (`ids.ts`). |
@@ -70,8 +70,9 @@ How rules are enforced:
 4. Sign-in codes, password resets and security alerts stay hidden unless opened (best-effort scan).
 5. `send_mail` sends only drafts the same agent wrote (`draft`), re-read and re-checked at send time, each taking a day slot (`send_slot`).
 6. Under `ask`, a send waits; a yes moves `waiting -> running` atomically, so it sends once.
-7. The person can pause all agents at once (`setting.paused_at`); a yes to a send waits too.
-8. A grant whose rules do not fit, or an owner off `SIGN_IN_ALLOW`, opens nothing (`grantedMailboxes`).
+7. Outreach (mail to someone not in a received mail it answers) is held to the mailbox's limits, shared by its agents, as the slot is taken.
+8. The person can pause all agents at once (`setting.paused_at`); a yes to a send waits too.
+9. A grant whose rules do not fit, or an owner off `SIGN_IN_ALLOW`, opens nothing (`grantedMailboxes`).
 
 ## Tasks and events
 
@@ -108,6 +109,7 @@ A domain's relay secret only signs; its Resend key and SMTP password go only to 
 | `grant` | Agent, mailbox, level, rules, end time, revision. |
 | `agent_key`, `manager` | Key hashes; a manager's name, permissions, end time. |
 | `draft`, `ask`, `ask_alias`, `send_slot` | Drafts by agent, sends and their earlier draft ids, the last day's sends: ids and state only. |
+| `outreach` | Whom outreach reached, as HMACs. 90 days. |
 | `hook`, `watch`, `hook_retry` | Webhooks (sealed), folder cursors, retry mail ids. |
 | `activity` | Each call and event: agent, mailbox, tool, outcome, mail ids/counts, refusal words, shield counts. 30 days. |
 | `setting`, `notify_setting` | Pause, notices (sealed webhook). |
@@ -117,11 +119,11 @@ A domain's relay secret only signs; its Resend key and SMTP password go only to 
 
 ## Cost guard
 
-Calls are counted per person and globally (`quota.ts`), stopping past either limit until the next UTC day. The daily cron prunes (`sweep.ts`) and rechecks domains.
+Calls are counted per person and globally (`quota.ts`) and stop past either limit until the next UTC day. The daily cron prunes (`sweep.ts`) and rechecks domains.
 
 ## Deploying
 
-`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. Each key of `Env` is a var, a secret or a binding in `src/core/env-keys.ts` (`/docs#settings`, `/llms.txt`); `src/core/env-parity.test.ts` holds every deploy to it. Without valid `PUBLIC_URL` (never read from a request), `TOKEN_KEY`, `AUTH_SECRET` the build stops (`scripts/pages.ts`) or the Worker answers 503; unset `SIGN_IN_ALLOW`: nobody signs in.
+`wrangler.jsonc` describes any copy: no account, no database id, empty `vars`. Each key of `Env` is a var, a secret or a binding in `src/core/env-keys.ts` (`/docs#settings`, `/llms.txt`); `src/core/env-parity.test.ts` holds every deploy to it. Without valid `PUBLIC_URL` (never read from a request), `TOKEN_KEY`, `AUTH_SECRET` the build stops or the Worker answers 503; unset `SIGN_IN_ALLOW`: nobody signs in.
 
 - **A copy (Cloudflare)**: the Deploy to Cloudflare button (or `bun run setup`) sets `vars` and secrets, creates D1, deploys; `bun run upgrade` upgrades.
 - **A copy (Docker/VPS)**: `Dockerfile` and `docker-compose.yml` run `src/server/` over SQLite (`/data`); vars and secrets are lines of `.env`.

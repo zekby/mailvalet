@@ -31,6 +31,8 @@ MCP endpoint: `https://mailvalet.app/mcp` (or `https://<your-host>/mcp`; one-cli
 | `ask` | Also send (`send_mail`), after your yes in the panel for each mail. |
 | `full` | Also send without asking, inside the send rules. |
 
+A mailbox can also hold all its agents to outreach limits: how many new people they write to a day and an hour, how soon the same person or company again, and how many links.
+
 Grants narrow access by folders, DMARC-verified senders, recipients, recency, send caps, expiry, and a global pause switch. Where a mail server's own results cannot be trusted (Microsoft 365, Outlook.com, your own server), Mailvalet checks the sender's DKIM and DMARC itself over DNS over HTTPS, within a fixed budget per call.
 
 - **8 MCP tools** ([contracts](src/tools/README.md)): `list_mailboxes`, `search_mail`, `read_mail`, `get_attachment` (inline text, PDF, images, calendar invites), `get_code`, `draft_mail`, `send_mail`, `organize_mail`, plus MCP Tasks and Events (polling and webhooks).

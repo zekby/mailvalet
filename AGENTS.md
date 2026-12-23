@@ -27,6 +27,7 @@ Start: `ARCHITECTURE.md`.
 - A Cloudflare setup token (`src/domains/cloudflare-setup.ts`) goes only to `CLOUDFLARE_API` within its one setup request: never in D1, a log, Sentry, an answer or browser storage (panel React state only, cleared when done).
 - A mailbox read goes through `mailbox_seen`. A password or token opens, refreshes and is marked for reconnecting on `serverId`; grants, drafts, asks, activity and events name `id`.
 - Panel contract: the route types `PanelApi` (`src/panel/api.ts`, read by `hc` in `web/src/lib/api.ts`), names in `src/panel/types.ts`. Panel look: shadcn tokens in `ui/tokens.css`.
+- Every send passes `checkSend` (`src/mail/sending.ts`), then takes its slot and the people it reaches in one batch (`takeSlot`, `src/mail/slots.ts`). Whom outreach reached is in D1 as MACs only (`src/mail/outreach.ts`).
 - File an agent reads < 10 KB.
 - Docs, comments, commits: English.
 - No em dash anywhere. No AI attribution.

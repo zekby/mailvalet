@@ -33,6 +33,7 @@ One thing has one name on every tool:
 - `folders`: each `name`, `role`, and `unread` and `total` only when the entire folder is visible.
 - `has_attachment`: yes or no. `attachments`: the files, each `file`, `type`, `bytes`.
 - `unread`, `flagged`: yes or no, as the mailbox marks the mail. `folder`: the folder the grant shows it in, named as list_mailboxes names it.
+- `outreach` in `sends`: the mailbox's limits on outreach and the agent's share, as one text (`outreachLine` in `src/grants/outreach.ts`).
 - `state`: a word from `states.ts`. A state is never a key of its own.
 - `note`: words for the agent, what was left out or the next step. `open_this`: an address for the person.
 - A field with nothing to say is left out, never `null` or empty text. A list is always there.

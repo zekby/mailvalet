@@ -1,4 +1,5 @@
 // /docs section on rules: what an agent may read and what it may send.
+import { OUTREACH_KEEP_DAYS } from "../grants/outreach.ts";
 import { SEND_PER_DAY } from "../grants/rules.ts";
 
 export function RulesSection() {
@@ -49,7 +50,40 @@ export function RulesSection() {
 					<strong>Per day:</strong> mails in the last 24 hours, for this agent in this mailbox. Without the rule, {SEND_PER_DAY}. Under Ask first, sends that wait
 					count too.
 				</li>
+				<li>
+					<strong>Outreach limit:</strong> how many people this agent may reach by outreach in 24 hours, inside the mailbox's own limits below.
+				</li>
 			</ul>
+			<h3 id="outreach">Outreach limits</h3>
+			<p>
+				Cold mail harms the address it comes from, whichever agent wrote it. So these limits belong to the mailbox, and all its agents share them. Set them under
+				Mailboxes, in the mailbox's menu, or on an agent inbox. A new mailbox has none; turning them on fills in a careful start.
+			</p>
+			<p>
+				<strong>Outreach</strong> is mail to someone who is not in a received mail it answers. Writing again to someone who never wrote back is outreach too, also as an
+				answer to your own mail. Your own addresses and the people you list as known are never outreach. Answers to mail others sent you never count.
+			</p>
+			<ul>
+				<li>
+					<strong>New people in 24 hours</strong> and <strong>in one hour:</strong> people, not mails. A mail to three counts three.
+				</li>
+				<li>
+					<strong>New people on one email:</strong> To, Cc and Bcc together.
+				</li>
+				<li>
+					<strong>Same person again after:</strong> up to {OUTREACH_KEEP_DAYS} days before outreach may reach the same address again.
+				</li>
+				<li>
+					<strong>Same company again after:</strong> the same for anyone at the same domain. Public mail providers, such as gmail.com, do not count as one company.
+				</li>
+				<li>
+					<strong>Links in one email:</strong> different web addresses, in the text or behind a word.
+				</li>
+			</ul>
+			<p>
+				A send past a limit is refused, and the agent is told which one and when there is room again. A send you approve is checked too: if there is no room, it fails and
+				the agent can write it again later. Only mail agents send through Mailvalet counts, not mail you send yourself.
+			</p>
 			<p>
 				An agent can only send a draft it wrote itself with <code>draft_mail</code>. At send time the draft is read back from your mail server and the rules are
 				checked against what it says then, so editing a draft after the fact does not get past them.

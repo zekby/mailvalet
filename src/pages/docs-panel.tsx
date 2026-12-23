@@ -18,7 +18,8 @@ export function PanelSection() {
 					start like a formula are escaped) or JSON Lines. Ids, the names you gave agents and mailboxes, tools, outcomes and counts. Nothing of a mail.
 				</li>
 				<li>
-					<strong>Check a mailbox:</strong> its menu signs in to the mail server now and tells how it went, with the folders and addresses it found.
+					<strong>Check a mailbox:</strong> its menu signs in to the mail server now and tells how it went, with the folders and addresses it found. The menu also
+					sets the mailbox's <a href="#outreach">outreach limits</a>.
 				</li>
 				<li>
 					<strong>Edit a waiting send:</strong> change its subject and text before your yes. A new draft with the same people, thread and files takes the old

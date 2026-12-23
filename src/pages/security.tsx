@@ -72,7 +72,8 @@ export function Security(props: { env: Env }) {
 					</li>
 					<li>
 						At send time the draft is read back from your mail server and the send rules are checked against it as it is then: who it goes to, which address it
-						goes from, whether it answers a mail the agent can read, and how many mails went out in the last 24 hours.
+						goes from, whether it answers a mail the agent can read, and how many mails went out in the last 24 hours. A mailbox's outreach limits are
+						checked the same way and shared by all its agents, so two agents at once cannot both take the last place.
 					</li>
 					<li>
 						Under Ask first, a send waits for your yes in the panel. You read the draft fresh from your mailbox. Your yes moves the send on in one database step, so
