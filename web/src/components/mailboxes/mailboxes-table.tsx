@@ -102,7 +102,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${row.address}`} />}>
             <EllipsisIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem render={<Link to={activity} />}><ActivityIcon /> View activity</DropdownMenuItem>
             <DropdownMenuItem disabled={test.isPending} onClick={check}><PlugZapIcon /> Test connection</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setLooking(true)}><FolderTreeIcon /> Folders &amp; addresses</DropdownMenuItem>

@@ -51,9 +51,9 @@ test("the mailboxes list searches, narrows and orders one person's mailboxes, wi
 	expect(found.counts).toEqual({ all: 3, broken: 1, unused: 1 });
 	expect(found.total).toBe(3);
 	expect(found.rows).toEqual([
-		{ id: "m1", address: "help@example.com", server: "mail.example.com", problem: null, auth: "password", createdAt: 100, agents: 2, faces: [{ clientId: desk, name: "Desk bot", keyed: true }, { clientId: sales, name: "sales", keyed: true }], inboxes: 0, calls: [1, 0, 0, 0, 0, 0, 2] },
-		{ id: "m2", address: "Billing@example.com", server: "imap.example.net", problem: "reconnect", auth: "password", createdAt: 300, agents: 1, faces: [{ clientId: desk, name: "Desk bot", keyed: true }], inboxes: 0, calls: [0, 0, 0, 0, 0, 1, 0] },
-		{ id: "m3", address: "old@example.org", server: "mail.example.org", problem: null, auth: "password", createdAt: 200, agents: 0, faces: [], inboxes: 0, calls: [0, 0, 0, 0, 0, 0, 0] },
+		{ id: "m1", address: "help@example.com", server: "mail.example.com", problem: null, auth: "password", createdAt: 100, agents: 2, faces: [{ clientId: desk, name: "Desk bot", keyed: true }, { clientId: sales, name: "sales", keyed: true }], inboxes: 0, calls: [1, 0, 0, 0, 0, 0, 2], outreach: {} },
+		{ id: "m2", address: "Billing@example.com", server: "imap.example.net", problem: "reconnect", auth: "password", createdAt: 300, agents: 1, faces: [{ clientId: desk, name: "Desk bot", keyed: true }], inboxes: 0, calls: [0, 0, 0, 0, 0, 1, 0], outreach: {} },
+		{ id: "m3", address: "old@example.org", server: "mail.example.org", problem: null, auth: "password", createdAt: 200, agents: 0, faces: [], inboxes: 0, calls: [0, 0, 0, 0, 0, 0, 0], outreach: {} },
 	]);
 	const ids = async (ask: Partial<MailboxesAsk>) => (await mailboxesPage(db, "ada", { ...all, ...ask }, NOW, "UTC")).rows.map((row) => row.id);
 	expect(await ids({ sort: "name" })).toEqual(["m2", "m1", "m3"]);

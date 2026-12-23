@@ -3,7 +3,9 @@
 import { Parser } from "htmlparser2";
 import type { MailFull } from "../mail/model.ts";
 
-const URL_IN_TEXT = /https?:\/\/[^\s<>"')\]]+/gi;
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'`)\]]+/gi;
+/** What ends a sentence or a Markdown emphasis, not an address: an agent's plain text is its Markdown. */
+const AFTER = /[.,;:!?*_~|]+$/;
 
 /** An address in one spelling; null for one that is no web address. */
 function webAddress(href: string): string | null {
@@ -12,7 +14,7 @@ function webAddress(href: string): string | null {
 	return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
 }
 
-const inText = (text: string): string[] => [...text.matchAll(URL_IN_TEXT)].flatMap((match) => webAddress(match[0].replace(/[.,;:!?]+$/, "")) ?? []);
+const inText = (text: string): string[] => [...text.matchAll(URL_IN_TEXT)].flatMap((match) => webAddress(match[0].replace(AFTER, "")) ?? []);
 
 /** Where the links of an HTML part lead, and the addresses it writes outside a link. */
 function inHtml(html: string): string[] {

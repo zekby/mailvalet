@@ -5,7 +5,7 @@ import { handlers as app } from "../index.ts";
 import { json, signIn, SITE, type World, world } from "../testing/app.ts";
 import { PASSWORD } from "../testing/jmap.ts";
 import { mcpClient } from "../testing/mcp.ts";
-import type { AsksPage, NewAgent, Sessions } from "./types.ts";
+import type { AsksPage, MailboxesPage, NewAgent, Sessions } from "./types.ts";
 
 const EMAIL = "sam@example.com";
 const sessionsOf = async (w: World, cookie: string) => (await (await w.ask("/api/panel/sessions", { headers: { cookie } })).json()) as Sessions;
@@ -52,6 +52,22 @@ test("a mailbox's live check counts its folders and addresses, marks a refused l
 	expect((await check()).status).toBe(200);
 	expect(error()).toEqual({ error: null });
 	expect((await w.ask("/api/panel/mailboxes/nope/test", json(cookie, "POST"))).status).toBe(404);
+});
+
+test("a mailbox's outreach limits are set whole, by its own person only, and never past what the schema takes", async () => {
+	const w = world();
+	const cookie = await signIn(w, EMAIL);
+	const { id } = (await (await w.ask("/api/panel/mailboxes", json(cookie, "POST", { address: "me@example.com", password: PASSWORD, approved: "JMAP example.com:443" }))).json()) as { id: string };
+	const set = (limits: unknown, by = cookie, mailbox = id) => w.ask(`/api/panel/mailboxes/${mailbox}/outreach`, json(by, "PUT", limits));
+	const now = async () => ((await (await w.ask("/api/panel/mailboxes", { headers: { cookie } })).json()) as MailboxesPage).rows[0]?.outreach;
+	expect(await now()).toEqual({});
+	expect((await set({ perDay: 20, links: 0, known: ["*@Team.example"] })).status).toBe(204);
+	expect(await now()).toEqual({ perDay: 20, links: 0, known: ["*@team.example"] });
+	for (const bad of [{ perDay: 0 }, { addressDays: 91 }, { perWeek: 1 }, { known: ["team"] }]) expect([bad, (await set(bad)).status]).toEqual([bad, 400]);
+	expect((await set({ perDay: 1 }, await signIn(w, "eve@example.com"))).status).toBe(404);
+	expect((await set({}, cookie, "nope")).status).toBe(404);
+	expect((await set({ perHour: 5 })).status).toBe(204);
+	expect(await now()).toEqual({ perHour: 5 });
 });
 
 test("the activity export holds ids, names, outcomes, times and shield counts, with formulas escaped and no mail id or note", async () => {

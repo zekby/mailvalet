@@ -63,7 +63,7 @@ export function OutreachDialog({ id, address, limits, onOpenChange }: { id: stri
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="wrap-anywhere">Outreach limits for {address}</DialogTitle>
-          <DialogDescription>Outreach is email to people who are not in a received email it answers. All agents of this mailbox share these limits. Answers never count.</DialogDescription>
+          <DialogDescription>Outreach is email that doesn’t answer one you received. All agents of this mailbox share these limits.</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           <ToggleRule id="outreach-on" title="Limit outreach" description="Mailvalet checks each send, also after you approve it." checked={on} onChange={setOn} />

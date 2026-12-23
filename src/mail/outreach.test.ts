@@ -159,3 +159,15 @@ test("limits that do not fit open nothing", async () => {
 	r.db.sqlite.prepare("UPDATE mailbox SET outreach = '{\"perWeek\":1}'").run();
 	expect(await grantedMailboxes(r.env, USER, AGENT, NOW)).toEqual([]);
 });
+
+test("an agent reads the limits and its own share before it writes", async () => {
+	const r = await rig("full", { send: { outreachPerDay: 5 } });
+	const sends = async () => ((await r.call("list_mailboxes")).mailboxes as { sends: { outreach?: string } }[])[0]?.sends.outreach;
+	await limit(r, { perDay: 20, addressDays: 7, links: 1, known: ["*@team.example"] });
+	expect(await sends()).toBe(
+		"Outreach is mail to people who are not in a received mail it answers. At most: 5 people in 24 hours for this agent; 20 people in 24 hours for all agents of this mailbox together; the same address once in 7 days; 1 link. Never outreach: *@team.example.",
+	);
+	await limit(r, {});
+	await r.grant("full");
+	expect(await sends()).toBeUndefined();
+});

@@ -16,6 +16,7 @@ test("a link counts once, however often and however it is written", () => {
 	expect(written("See https://a.example/x. And [again](https://a.example/x), <https://a.example/x>.")).toBe(1);
 	expect(written("[One](https://a.example/?a=1&b=2) and https://b.example, then www.c.example")).toBe(3);
 	expect(written("https://en.example/wiki/Name_(place)")).toBe(1);
+	expect(written("**https://a.example/x** and _https://a.example/x_, `https://a.example/x`")).toBe(1);
 	expect(written("HTTPS://A.example/ and https://a.example")).toBe(1);
 });
 

@@ -89,9 +89,9 @@ export function SendRules({ draft, set, shape, problems, state, asks }: { draft:
 
         <RuleField
           title="Outreach limit"
-          description="How many people this agent may write to who are not in an email it answers. The mailbox's own outreach limits, under Mailboxes, count all its agents."
+          description="New people this agent may write to; answers don’t count. The mailbox’s own outreach limits still apply."
           problem={problems["send.outreachPerDay"]}
-          scope={<Scope label="Outreach limit" only={draft.send.outreachPerDay.only} onChange={(only) => set("send.outreachPerDay", { ...draft.send.outreachPerDay, only })} any="Mailbox's" some="Lower" />}
+          scope={<Scope label="Outreach limit" only={draft.send.outreachPerDay.only} onChange={(only) => set("send.outreachPerDay", { ...draft.send.outreachPerDay, only })} any="Mailbox’s" some="My own" />}
         >
           {draft.send.outreachPerDay.only ? (
             <Amount label="Outreach limit" unit="people in 24 hours" placeholder="10" value={draft.send.outreachPerDay.count} problem={problems["send.outreachPerDay"]} onChange={(count) => set("send.outreachPerDay", { only: true, count })} />
