@@ -66,6 +66,19 @@ test("the same domain waits for the days set, and a public mail provider's does 
 	for (const to of ["a@gmail.com", "b@gmail.com", "a@team.example", "b@team.example"]) expect([to, (await mail(r, { to: [to] })).state]).toEqual([to, "sent"]);
 });
 
+test("a mailbox or an agent set to 0 only answers, and writes to people listed as known", async () => {
+	const r = await rig("full");
+	await limit(r, { perDay: 0, known: ["*@team.example"] });
+	r.jmap.add({ id: "q", from: [person("ada@there.example")] });
+	expect((await mail(r, { to: ["ada@there.example"] })).error).toContain("This mailbox sends no outreach");
+	expect((await mail(r, { reply_to: "q" })).state).toBe("sent");
+	expect((await mail(r, { to: ["x@team.example"] })).state).toBe("sent");
+	await limit(r, {});
+	await r.grant("ask", { send: { outreachPerDay: 0 } });
+	expect((await mail(r, { to: ["bob@there.example"] })).error).toContain("This agent may send no outreach");
+	expect((await mail(r, { reply_to: "q" })).state).toBe("waiting_for_person");
+});
+
 test("an hour, one mail's people and its links are limited for outreach only", async () => {
 	const r = await rig("full");
 	await limit(r, { perHour: 1, perMail: 1, links: 1 });
@@ -115,13 +128,15 @@ test("limits that do not fit open nothing", async () => {
 	expect(await grantedMailboxes(r.env, USER, AGENT, NOW)).toEqual([]);
 });
 
-test("an agent reads the limits and its own share before it writes", async () => {
+test("an agent reads the limits, its own share and the room left before it writes", async () => {
 	const r = await rig("full", { send: { outreachPerDay: 5 } });
 	const sends = async () => ((await r.call("list_mailboxes")).mailboxes as { sends: { outreach?: string } }[])[0]?.sends.outreach;
 	await limit(r, { perDay: 20, addressDays: 7, links: 1, known: ["*@team.example"] });
 	expect(await sends()).toBe(
-		"Outreach is mail to people who are not in a received mail it answers. At most: 5 people in 24 hours for this agent; 20 people in 24 hours for all agents of this mailbox together; the same address once in 7 days; 1 link. Mail to the people the person listed as known is never outreach.",
+		"Outreach is mail to people who are not in a received mail it answers. At most: 5 people in 24 hours for this agent; 20 people in 24 hours for all agents of this mailbox together; the same address once in 7 days; 1 link. Room now: 5 people. Mail to the people the person listed as known is never outreach.",
 	);
+	expect((await mail(r, { to: ["ada@there.example"], cc: ["x@team.example"] })).state).toBe("sent");
+	expect(await sends()).toContain("Room now: 4 people.");
 	await limit(r, {});
 	await r.grant("full");
 	expect(await sends()).toBeUndefined();

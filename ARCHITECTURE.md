@@ -22,7 +22,7 @@ No mail is stored: every read and write goes to the mail server in the call.
 | `src/mcp/` | `POST /mcp`, the server, the call gate (`call.ts`), MCP Tasks, activity. |
 | `src/tools/` | The 8 tools (`README.md`: answer names), contract `kit.ts`. |
 | `src/manage/` | `POST /mcp/manage`: a manager's 11 tools (`README.md`). No mail tool. |
-| `src/grants/` | Permission `rules.ts`, `outreach.ts` limits (pure), D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
+| `src/grants/` | Permission `rules.ts`, `outreach*.ts` limits (pure), D1 `store.ts` (the last grant gone ends an OAuth agent's sign-in). |
 | `src/mail/` | Neutral `server.ts` and `model.ts`, DMARC `verified.ts`, DKIM `dkim.ts`, sending, drafts, day slots, file links. |
 | `src/jmap/` | Mail server over JMAP. |
 | `src/imap/` | Mail server over IMAP and SMTP, loaded when needed. Mail id: folder, UIDVALIDITY, UID (`ids.ts`). |

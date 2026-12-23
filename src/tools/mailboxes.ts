@@ -1,14 +1,14 @@
 // list_mailboxes: the mailboxes granted to this agent and what each grant opens.
 import * as z from "zod";
-import type { Env } from "../core/env.ts";
 import { iso } from "../core/env.ts";
-import { outreachLine } from "../grants/outreach.ts";
+import { outreachLine } from "../grants/outreach-said.ts";
 import { allows, LEVELS, SEND_PER_DAY, sendGate } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { type Counts, pathOf, type Shape } from "../mail/model.ts";
+import { roomNow } from "../mail/outreach.ts";
 import { MailServerError } from "../mail/server.ts";
 import { withServer } from "../mailboxes/open.ts";
-import { panelUrl, userTool } from "./kit.ts";
+import { type Ctx, panelUrl, userTool } from "./kit.ts";
 import { MAILBOX_STATES } from "./states.ts";
 
 export const RECONNECT = "The person must connect this mailbox again in their Mailvalet panel.";
@@ -56,11 +56,11 @@ const MAILBOX = z.strictObject({
 const seesWholeFolders = (box: GrantedMailbox): boolean =>
 	!box.viaId && box.rules.from === undefined && box.rules.to === undefined && box.rules.days === undefined;
 
-function sends(box: GrantedMailbox, mail: Shape): z.infer<typeof SENDS> | undefined {
+function sends(box: GrantedMailbox, mail: Shape, room: number | null): z.infer<typeof SENDS> | undefined {
 	if (!allows(box.level, box.rules, "send")) return undefined;
 	const send = box.rules.send ?? {};
 	const own = mail.identities.map((identity) => identity.email);
-	const outreach = outreachLine(box.outreach, send.outreachPerDay);
+	const outreach = outreachLine(box.outreach, send.outreachPerDay, room);
 	return {
 		mode: sendGate(box.level) === "run" ? "immediate" : "ask_first",
 		as: send.from ? own.filter((address) => send.from?.includes(address)) : own,
@@ -71,7 +71,7 @@ function sends(box: GrantedMailbox, mail: Shape): z.infer<typeof SENDS> | undefi
 	};
 }
 
-async function describe(env: Env, box: GrantedMailbox): Promise<z.infer<typeof MAILBOX>> {
+async function describe({ env, caller, now }: Ctx, box: GrantedMailbox): Promise<z.infer<typeof MAILBOX>> {
 	const until = iso(box.expiresAt);
 	const base = { mailbox: box.id, address: box.address, access: box.level, ...(until ? { expires_at: until } : {}) };
 	if (box.error) return { ...base, state: "needs_reconnect", note: RECONNECT, open_this: panelUrl(env, "mailboxes") };
@@ -83,7 +83,7 @@ async function describe(env: Env, box: GrantedMailbox): Promise<z.infer<typeof M
 	});
 	if (!read) return { ...base, state: "unreachable", note: UNREACHABLE };
 	const { mail, counts } = read;
-	const sent = sends(box, mail);
+	const sent = sends(box, mail, await roomNow(env.DB, box, caller.clientId, now));
 	if (!reads) return { ...base, state: "ready", ...(sent ? { sends: sent } : {}) };
 	const { rules } = box;
 	const open = mail.folders.filter((folder) => (rules.folders ? rules.folders.includes(folder.id) : !HIDDEN_ROLES.includes(folder.role ?? "")));
@@ -113,5 +113,5 @@ export const listMailboxes = userTool({
 	openWorld: false,
 	input: {},
 	output: { mailboxes: z.array(MAILBOX) },
-	run: async (ctx) => ({ mailboxes: await Promise.all(ctx.granted.map((box) => describe(ctx.env, box))) }),
+	run: async (ctx) => ({ mailboxes: await Promise.all(ctx.granted.map((box) => describe(ctx, box))) }),
 });

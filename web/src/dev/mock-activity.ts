@@ -1,5 +1,5 @@
 import { allows, live, sendRefusal } from "../../../src/grants/rules.ts"
-import type { ActivityView, Answered, AskView } from "../../../src/panel/types.ts"
+import type { ActivityView, Answered, AskView, ReachedLately } from "../../../src/panel/types.ts"
 import { agents, asks, DAY, history, now, shapes, start, studio } from "./mock-data.ts"
 
 const day = (at: number) => Math.floor(at / DAY)
@@ -74,3 +74,6 @@ export function decide(ask: AskView, yes: boolean): Answered {
   if (yes) activity.unshift({ ...decisionRow(ask), id: (activity[0]?.id ?? 0) + 1 })
   return { state: ask.state, reason: ask.reason }
 }
+
+/** The people a mailbox reached by outreach lately. */
+export const reachedLately = (id: string): ReachedLately => (id === "mb_work" ? { day: 12, hour: 2 } : { day: 0, hour: 0 })

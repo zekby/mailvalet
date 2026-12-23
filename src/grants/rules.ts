@@ -48,8 +48,8 @@ export const RULES = z.strictObject({
 			/** The mailbox's addresses it may send as. Unset: all of them. */
 			from: ADDRESSES.optional(),
 			perDay: z.number().int().min(1).max(500).optional(),
-			/** People it may reach by outreach in 24 hours, inside the mailbox's own limits (outreach.ts). */
-			outreachPerDay: z.number().int().min(1).max(500).optional(),
+			/** People it may reach by outreach in 24 hours, inside the mailbox's own limits (outreach.ts). 0: no outreach. */
+			outreachPerDay: z.number().int().min(0).max(500).optional(),
 		})
 		.optional(),
 });

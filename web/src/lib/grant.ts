@@ -62,7 +62,8 @@ export function partsOf(level: Choice) {
 }
 
 const listOf = (rule: Narrow<string>): string[] | undefined => (rule.only ? rule.list : undefined)
-const countOf = (rule: Count): number | undefined => (rule.only ? Number(rule.count) : undefined)
+/** An empty field is no number: 0 is a choice of its own. */
+const countOf = (rule: Count): number | undefined => (rule.only ? (rule.count.trim() === "" ? NaN : Number(rule.count)) : undefined)
 /** `value`, left out when unset or false: the Worker keeps no rule for a choice that is off. */
 const kept = <T extends object>(rules: T): T => Object.fromEntries(Object.entries(rules).filter(([, value]) => value !== undefined && value !== false)) as T
 
@@ -87,7 +88,7 @@ const isCount = (field: string) => field === "days" || field === "send.perDay" |
 
 /** Words for a schema refusal, by the field it is about. */
 function sayFor(field: string, issue: z.core.$ZodRawIssue): string | undefined {
-  if (issue.code === "too_small" && isCount(field)) return "Give a whole number, at least 1."
+  if (issue.code === "too_small" && isCount(field)) return `Give a whole number, at least ${field === "send.outreachPerDay" ? 0 : 1}.`
   if (issue.code === "too_big" && field === "days") return "At most 3650 days (10 years)."
   if (issue.code === "too_big" && field === "send.perDay") return "At most 500 mails a day."
   if (issue.code === "too_big" && field === "send.outreachPerDay") return "At most 500 people a day."

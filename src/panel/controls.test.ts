@@ -63,7 +63,7 @@ test("a mailbox's outreach limits are set whole, by its own person only, and nev
 	expect(await now()).toEqual({});
 	expect((await set({ perDay: 20, links: 0, known: ["*@Team.example"] })).status).toBe(204);
 	expect(await now()).toEqual({ perDay: 20, links: 0, known: ["*@team.example"] });
-	for (const bad of [{ perDay: 0 }, { addressDays: 91 }, { perWeek: 1 }, { known: ["team"] }]) expect([bad, (await set(bad)).status]).toEqual([bad, 400]);
+	for (const bad of [{ perDay: -1 }, { perHour: 0 }, { addressDays: 91 }, { perWeek: 1 }, { known: ["team"] }]) expect([bad, (await set(bad)).status]).toEqual([bad, 400]);
 	expect((await set({ perDay: 1 }, await signIn(w, "eve@example.com"))).status).toBe(404);
 	expect((await set({}, cookie, "nope")).status).toBe(404);
 	expect((await set({ perHour: 5 })).status).toBe(204);

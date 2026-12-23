@@ -62,7 +62,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
   const [open, setOpen] = useState(false)
   const [looking, setLooking] = useState(false)
   const [limiting, setLimiting] = useState(false)
-  const limited = outreachSaid(row.outreach)
+  const limited = outreachSaid(row)
   const remove = useRemoveMailbox()
   const test = useTestMailbox()
   const check = () =>
@@ -114,7 +114,7 @@ function MailboxLine({ row, reconnect }: { row: MailboxRow; reconnect: () => voi
         </DropdownMenu>
       </div>
       <MailboxShape id={row.id} address={row.address} open={looking} close={() => setLooking(false)} />
-      {limiting ? <OutreachDialog id={row.id} address={row.address} limits={row.outreach} onOpenChange={setLimiting} /> : null}
+      {limiting ? <OutreachDialog row={row} onOpenChange={setLimiting} /> : null}
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

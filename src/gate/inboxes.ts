@@ -6,6 +6,7 @@ import { MailServerError } from "../mail/server.ts";
 import { type Accept, acceptOf } from "./accept.ts";
 import { DELIVERED, turnedAwayKey } from "./claim.ts";
 import { type Outreach, outreachOf } from "../grants/outreach.ts";
+import { NONE_LATELY, type ReachedLately, reachedLately } from "../mail/outreach.ts";
 import { moveInbox } from "./move.ts";
 
 const HOUR_SECONDS = 3600;
@@ -20,6 +21,8 @@ export type InboxRow = {
 	accept: Accept | null;
 	/** Its limits on outreach. Null: the stored ones do not fit, so no agent opens it until they are saved again. */
 	outreach: Outreach | null;
+	/** People its agents reached by outreach lately; recorded only while a limit counts them. */
+	reached: ReachedLately;
 	/** Agents with access to it now. */
 	agents: number;
 	/** Mails let in and turned away in the last 24 hours. */
@@ -61,6 +64,7 @@ export async function removeInbox(db: D1Database, userId: string, id: string): P
 type Stored = Binding & { id: string; userId: string; address: string; landingId: string; landingAddress: string; error: string | null; accept: string; outreach: string; agents: number; taken: number; turnedAway: number; createdAt: number };
 
 export async function inboxesOf(env: { DB: D1Database } & HoldEnv, userId: string, now: number): Promise<InboxRow[]> {
+	const lately = await reachedLately(env.DB, userId, now);
 	const { results } = await env.DB
 		.prepare(
 			`SELECT m.id, m.user_id AS userId, m.address, l.id AS landingId, l.address AS landingAddress, l.error, m.accept, m.outreach, m.created_at AS createdAt, ${HOLD_COLUMNS},
@@ -81,6 +85,7 @@ export async function inboxesOf(env: { DB: D1Database } & HoldEnv, userId: strin
 			problem: row.error === "reconnect" ? "reconnect" : accept ? null : "rule",
 			accept,
 			outreach: outreachOf(row.outreach),
+			reached: lately.get(row.id) ?? NONE_LATELY,
 			agents: row.agents,
 			taken: row.taken,
 			turnedAway: row.turnedAway,

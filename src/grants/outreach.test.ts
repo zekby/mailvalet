@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Said } from "../core/said.ts";
-import { loosens, mailRefusal, outreachLine, outreachOf, reachedRefusal, strangersOf } from "./outreach.ts";
+import { loosens, outreachOf, roomOf, strangersOf } from "./outreach.ts";
+import { mailRefusal, noneRefusal, outreachLine, reachedRefusal } from "./outreach-said.ts";
 import { type Outgoing, rulesOf } from "./rules.ts";
 
 const NOW = 1_800_000_000;
@@ -62,6 +63,27 @@ test("of several limits, the one that waits longest says when", () => {
 	expect(reachedRefusal({ addressDays: 7, perMail: 9, perDay: 1 }, {}, 2, again, NOW)?.message).toContain("This draft alone reaches 2");
 });
 
+test("0 people a day is no outreach at all, for the mailbox or for one agent, and an answer still goes", () => {
+	const share = { send: { outreachPerDay: 0 } };
+	expect(told(noneRefusal({ perDay: 0 }, {}, 1))).toMatchObject({ block: "outreach_cap", message: expect.stringContaining("This mailbox sends no outreach") });
+	expect(noneRefusal({ perDay: 5 }, share, 1)?.message).toContain("This agent may send no outreach");
+	for (const [limits, rules, strangers] of [[{ perDay: 0 }, share, 0], [{ perDay: 1 }, {}, 1], [{}, {}, 1]] as const) expect(noneRefusal(limits, rules, strangers)).toBeNull();
+	expect(outreachLine({ perDay: 0, links: 1 }, undefined, 0)).toContain("This agent may send none.");
+	expect(outreachLine({ perDay: 5 }, 0, 0)).toContain("This agent may send none.");
+	expect(loosens({ perDay: 0 }, { perDay: 1 })).toBe(true);
+});
+
+test("the room left is the least of the day's, the hour's and the agent's own", () => {
+	const reached = { day: [NOW - 20 * HOUR, NOW - 2 * HOUR, NOW - 60], mine: [NOW - 60] };
+	expect(roomOf({ perDay: 20 }, {}, reached, NOW)).toBe(17);
+	expect(roomOf({ perDay: 20, perHour: 5 }, {}, reached, NOW)).toBe(4);
+	expect(roomOf({ perDay: 20, perHour: 5 }, { send: { outreachPerDay: 2 } }, reached, NOW)).toBe(1);
+	// A limit lowered under what was already sent.
+	expect(roomOf({ perDay: 2 }, {}, reached, NOW)).toBe(0);
+	expect(roomOf({ addressDays: 7, links: 1 }, {}, reached, NOW)).toBeNull();
+	expect(outreachLine({ perDay: 20 }, undefined, 17)).toContain("Room now: 17 people.");
+});
+
 test("limits are loosened by a higher count, a shorter wait, one left out or one more known", () => {
 	const before = { perDay: 20, links: 0, addressDays: 7, known: ["*@team.example"] };
 	for (const same of [before, { ...before, perDay: 19 }, { ...before, addressDays: 8 }, { ...before, perHour: 5 }, { ...before, known: undefined }]) expect([same, loosens(before, same)]).toEqual([same, false]);
@@ -71,8 +93,8 @@ test("limits are loosened by a higher count, a shorter wait, one left out or one
 });
 
 test("an agent is not told whom the person listed as known", () => {
-	expect(outreachLine({ links: 1, known: ["ada@team.example"] }, undefined)).not.toContain("team.example");
-	expect(outreachLine({ known: ["ada@team.example"] }, undefined)).toBeNull();
+	expect(outreachLine({ links: 1, known: ["ada@team.example"] }, undefined, null)).not.toContain("team.example");
+	expect(outreachLine({ known: ["ada@team.example"] }, undefined, null)).toBeNull();
 });
 
 test("someone reached before is named only in the part nothing keeps", () => {
@@ -88,7 +110,7 @@ test("someone reached before is named only in the part nothing keeps", () => {
 test("limits that do not fit are no limits to run by", () => {
 	expect(outreachOf("{}")).toEqual({});
 	expect(outreachOf('{"perDay":20,"links":0,"known":["*@Team.example"]}')).toEqual({ perDay: 20, links: 0, known: ["*@team.example"] });
-	for (const bad of ["", "{", "[]", '{"perWeek":1}', '{"perDay":0}', '{"addressDays":91}', '{"known":["team"]}']) expect([bad, outreachOf(bad)]).toEqual([bad, null]);
+	for (const bad of ["", "{", "[]", '{"perWeek":1}', '{"perDay":-1}', '{"perHour":0}', '{"addressDays":91}', '{"known":["team"]}']) expect([bad, outreachOf(bad)]).toEqual([bad, null]);
 	expect(rulesOf('{"send":{"outreachPerDay":5}}')).toEqual({ send: { outreachPerDay: 5 } });
-	expect(rulesOf('{"send":{"outreachPerDay":0}}')).toBeNull();
+	expect(rulesOf('{"send":{"outreachPerDay":-1}}')).toBeNull();
 });

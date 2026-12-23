@@ -29,7 +29,7 @@ function statesOf(row: InboxRow): Said[] {
   else if (!row.hold.sends) states.push({ tone: "idle", label: "Read & draft only" })
   else states.push({ tone: "ok", label: "Takes mail and sends" })
   if (row.hold.kind === "shared") states.push({ tone: "idle", label: "Shared domain, replies only" })
-  const limited = outreachSaid(row.outreach)
+  const limited = outreachSaid(row)
   if (limited) states.push({ tone: row.outreach ? "idle" : "wait", label: limited })
   if (row.problem) states.push({ tone: "wait", label: PROBLEM[row.problem] })
   return states
@@ -92,7 +92,7 @@ export function InboxCard({ row, landings }: { row: InboxRow; landings: Named[] 
       </div>
       {open === "move" ? <MoveDialog row={row} landings={landings} onOpenChange={close} /> : null}
       {open === "senders" ? <SendersDialog row={row} onOpenChange={close} /> : null}
-      {open === "outreach" ? <OutreachDialog id={row.id} address={row.address} limits={row.outreach} onOpenChange={close} /> : null}
+      {open === "outreach" ? <OutreachDialog row={row} onOpenChange={close} /> : null}
       {open === "remove" ? <RemoveInbox row={row} onOpenChange={close} /> : null}
     </li>
   )

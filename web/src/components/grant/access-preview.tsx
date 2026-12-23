@@ -40,6 +40,7 @@ export function AccessPreview({ grant, shape, limit }: { grant: GrantBody | null
   const parts = partsOf(level)
   const allowed = [rules.trash && "Trash", rules.junk && "Junk"].filter(Boolean)
   const copy = LEVEL_COPY[level]
+  const outreach = rules.send?.outreachPerDay
   return (
     <ul className="space-y-3.5 text-sm leading-relaxed">
       <Row icon={copy.icon}>
@@ -57,8 +58,8 @@ export function AccessPreview({ grant, shape, limit }: { grant: GrantBody | null
           {rules.send?.from && <p>From {rules.send.from.join(", ")}.</p>}
         </Row>
         <Row icon={MailPlusIcon}>
-          Up to {many(rules.send?.perDay ?? limit, "email")} per 24 hours.
-          {rules.send?.outreachPerDay && <p>Outreach to up to {many(rules.send.outreachPerDay, "person", "people")} per 24 hours.</p>}
+          Up to {many(rules.send?.perDay || limit, "email")} per 24 hours.
+          {outreach === 0 ? <p>No outreach: only answers.</p> : outreach ? <p>Outreach to up to {many(outreach, "person", "people")} per 24 hours.</p> : null}
         </Row>
       </>}
       <Row icon={CalendarClockIcon}>{expiresAt ? "Expires " + when(expiresAt) : "Until you revoke access"}</Row>

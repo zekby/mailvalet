@@ -1,6 +1,7 @@
 // The panel's list of connected mailboxes, a page at a time (agent inboxes: src/panel/routes/inboxes.ts). D1 searches, narrows and orders it, so the list stays quick with many mailboxes.
 import type { Agent } from "../../grants/store.ts";
 import { type Outreach, outreachOf } from "../../grants/outreach.ts";
+import { NONE_LATELY, type ReachedLately, reachedLately } from "../../mail/outreach.ts";
 import type { MailboxAuth } from "../../mailboxes/providers.ts";
 import type { Mailbox } from "../../mailboxes/store.ts";
 import { facesOf } from "./faces.ts";
@@ -39,6 +40,8 @@ export type MailboxRow = MailboxView & {
 	calls: number[];
 	/** Its limits on outreach. Null: the stored ones do not fit, so no agent opens it until they are saved again. */
 	outreach: Outreach | null;
+	/** People its agents reached by outreach lately; recorded only while a limit counts them. */
+	reached: ReachedLately;
 };
 export type MailboxesAsk = { q: string; only: MailboxesOnly | null; sort: MailboxesSort; page: number };
 export type MailboxesFound = {
@@ -99,11 +102,11 @@ export async function mailboxesPage(db: D1Database, userId: string, ask: Mailbox
 			).results,
 	);
 	const ids = listed.rows.map((row) => row.id);
-	const [trends, faces] = await Promise.all([trendsOf(db, userId, "mailbox_id", ids, now, zone), facesOf(db, userId, ids, now)]);
+	const [trends, faces, lately] = await Promise.all([trendsOf(db, userId, "mailbox_id", ids, now, zone), facesOf(db, userId, ids, now), reachedLately(db, userId, now)]);
 	const counts = await counted;
 	return {
 		page: listed.page,
-		rows: listed.rows.map((row) => ({ ...viewOf(row), agents: row.agents, faces: faces.get(row.id) ?? [], inboxes: row.inboxes, calls: trends.get(row.id) ?? [], outreach: outreachOf(row.outreach) })),
+		rows: listed.rows.map((row) => ({ ...viewOf(row), agents: row.agents, faces: faces.get(row.id) ?? [], inboxes: row.inboxes, calls: trends.get(row.id) ?? [], outreach: outreachOf(row.outreach), reached: lately.get(row.id) ?? NONE_LATELY })),
 		total: counts[ask.only ?? "all"],
 		counts,
 	};

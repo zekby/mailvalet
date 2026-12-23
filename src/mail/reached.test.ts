@@ -8,7 +8,7 @@ import * as jmap from "../jmap/server.ts";
 import { AGENT, NOW, rig, USER } from "../testing/mcp.ts";
 import { limit, mail, rows } from "../testing/outreach.ts";
 import { rememberDraft } from "./drafts.ts";
-import { reachOf } from "./outreach.ts";
+import { reachedLately, reachOf } from "./outreach.ts";
 import { MailServerError } from "./server.ts";
 import { settleSlot, takeSlot } from "./slots.ts";
 
@@ -85,6 +85,18 @@ test("a mail that left counts and is not offered again when its move to Sent end
 	expect(rows(r)).toBe(1);
 	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM draft").get()?.n).toBe(0);
 	expect(Object.keys(r.jmap.mail(r.jmap.sent[0]?.emailId ?? "")?.mailboxIds ?? {})).toEqual(["sent"]);
+});
+
+test("the panel reads how many people a mailbox reached in a day and in an hour, its own person only", async () => {
+	const r = await rig("full");
+	await limit(r, { perDay: 9 });
+	expect(await reachedLately(r.db, USER, NOW)).toEqual(new Map());
+	expect((await mail(r, { to: ["ada@one.example", "bob@two.example"] })).state).toBe("sent");
+	r.db.sqlite.prepare("UPDATE outreach SET at = at - 7200").run();
+	expect((await mail(r, { to: ["cem@two.example"] })).state).toBe("sent");
+	expect(await reachedLately(r.db, USER, NOW)).toEqual(new Map([[r.mailbox, { day: 3, hour: 1 }]]));
+	expect(await reachedLately(r.db, "someone-else", NOW)).toEqual(new Map());
+	expect(await reachedLately(r.db, USER, NOW + DAY)).toEqual(new Map());
 });
 
 test("the record holds no address or domain, only while a limit counts, and goes after 90 days", async () => {

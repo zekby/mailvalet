@@ -89,12 +89,12 @@ export function SendRules({ draft, set, shape, problems, state, asks }: { draft:
 
         <RuleField
           title="Outreach limit"
-          description="New people this agent may write to; answers don’t count. The mailbox’s own outreach limits still apply."
+          description="New people this agent may write to; answers don’t count. 0 for none. The mailbox’s own outreach limits still apply."
           problem={problems["send.outreachPerDay"]}
           scope={<Scope label="Outreach limit" only={draft.send.outreachPerDay.only} onChange={(only) => set("send.outreachPerDay", { ...draft.send.outreachPerDay, only })} any="Mailbox’s" some="My own" />}
         >
           {draft.send.outreachPerDay.only ? (
-            <Amount label="Outreach limit" unit="people in 24 hours" placeholder="10" value={draft.send.outreachPerDay.count} problem={problems["send.outreachPerDay"]} onChange={(count) => set("send.outreachPerDay", { only: true, count })} />
+            <Amount label="Outreach limit" min={0} unit="people in 24 hours" placeholder="10" value={draft.send.outreachPerDay.count} problem={problems["send.outreachPerDay"]} onChange={(count) => set("send.outreachPerDay", { only: true, count })} />
           ) : null}
         </RuleField>
       </FieldGroup>
@@ -102,11 +102,11 @@ export function SendRules({ draft, set, shape, problems, state, asks }: { draft:
   )
 }
 
-function Amount({ label, unit, placeholder, value, problem, onChange }: { label: string; unit: string; placeholder: string; value: string; problem: string | undefined; onChange: (count: string) => void }) {
+function Amount({ label, min = 1, unit, placeholder, value, problem, onChange }: { label: string; min?: number; unit: string; placeholder: string; value: string; problem: string | undefined; onChange: (count: string) => void }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <Input type="number" inputMode="numeric" min={1} max={500} className="w-24" aria-label={label} aria-invalid={problem ? true : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <Input type="number" inputMode="numeric" min={min} max={500} className="w-24" aria-label={label} aria-invalid={problem ? true : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
         <span className="text-sm">{unit}</span>
       </div>
       {problem ? <FieldError>{problem}</FieldError> : null}

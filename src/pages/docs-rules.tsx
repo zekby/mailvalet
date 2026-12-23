@@ -51,7 +51,7 @@ export function RulesSection() {
 					count too.
 				</li>
 				<li>
-					<strong>Outreach limit:</strong> how many people this agent may reach by outreach in 24 hours, inside the mailbox's own limits below.
+					<strong>Outreach limit:</strong> how many people this agent may reach by outreach in 24 hours, inside the mailbox's own limits below. 0 lets it only answer.
 				</li>
 			</ul>
 			<h3 id="outreach">Outreach limits</h3>
@@ -66,7 +66,7 @@ export function RulesSection() {
 			</p>
 			<ul>
 				<li>
-					<strong>New people in 24 hours</strong> and <strong>in one hour:</strong> people, not mails. A mail to three counts three, and writing to one person twice counts two.
+					<strong>New people in 24 hours</strong> and <strong>in one hour:</strong> people, not mails. A mail to three counts three, and writing to one person twice counts two. With 0 in 24 hours the mailbox sends no outreach: its agents only answer, or write to people you know.
 				</li>
 				<li>
 					<strong>New people on one email:</strong> To, Cc and Bcc together.
@@ -82,6 +82,7 @@ export function RulesSection() {
 				</li>
 			</ul>
 			<p>
+				The panel shows how many people were reached and how many are left for the day, and an agent reads its own room with <code>list_mailboxes</code>.
 				A send past a limit is refused, and the agent is told which one and when there is room again. A send you approve is checked too: if there is no room, it fails and
 				the agent can write it again later. Only mail agents send through Mailvalet counts, not mail you send yourself.
 			</p>

@@ -5,7 +5,7 @@ import { DAY_SECONDS } from "../core/env.ts";
 import type { DraftRow } from "./drafts.ts";
 import type { Said } from "../core/said.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
-import { reachedRefusal } from "../grants/outreach.ts";
+import { reachedRefusal } from "../grants/outreach-said.ts";
 import { daySpent, sendsADay } from "../grants/rules.ts";
 import { type Reach, reachedOf, since } from "./outreach.ts";
 import { MailServerError } from "./server.ts";

@@ -2,7 +2,8 @@
 // checked against the mail itself. The tool runs this, and so does the panel when the person says yes to a waiting send.
 import type { Env } from "../core/env.ts";
 import type { Said } from "../core/said.ts";
-import { mailRefusal, reachedRefusal, strangersOf } from "../grants/outreach.ts";
+import { strangersOf } from "../grants/outreach.ts";
+import { mailRefusal, noneRefusal, reachedRefusal } from "../grants/outreach-said.ts";
 import { type Answers, type Rules, sendRefusal } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { linksIn } from "../text/links.ts";
@@ -69,6 +70,7 @@ export async function checkSend(env: Env, server: MailServer, box: GrantedMailbo
 	const reach = await reachOf(env, box, strangers);
 	const refusal =
 		sendRefusal(box.rules, out, own, sentToday) ??
+		noneRefusal(box.outreach, box.rules, strangers.length) ??
 		mailRefusal(box.outreach, strangers.length, box.outreach.links === undefined ? 0 : linksIn(draft.mail)) ??
 		reachedRefusal(box.outreach, box.rules, reach.contacts.length, await reachedOf(env.DB, box, clientId, reach, now), now);
 	return { refusal, reach };
