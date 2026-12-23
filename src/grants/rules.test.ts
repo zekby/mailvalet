@@ -52,8 +52,8 @@ test("a send is refused for a foreign sender, an outside recipient, a non-answer
 	expect(sendRefusal({ send: { from: ["alias@example.com"] } }, out, own, 0)?.whole).toContain("only as alias@example.com");
 	expect(sendRefusal({ send: { to: ["*@there.example"] } }, { ...out, recipients: ["ada@there.example", "x@evil.example"] }, own, 0)?.whole).toContain("x@evil.example");
 	expect(sendRefusal({ send: { replyOnly: true } }, out, own, 0)?.whole).toContain("only answer mail");
-	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, answered: ["ada@there.example"] }, own, 0)).toBeNull();
-	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, recipients: ["eve@evil.example"], answered: ["ada@there.example"] }, own, 0)?.whole).toContain("eve@evil.example");
+	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, answered: { people: ["ada@there.example"], received: true } }, own, 0)).toBeNull();
+	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, recipients: ["eve@evil.example"], answered: { people: ["ada@there.example"], received: true } }, own, 0)?.whole).toContain("eve@evil.example");
 	expect(sendRefusal({}, out, own, 50)?.whole).toContain("50 mails");
 	expect(sendRefusal({ send: { perDay: 2 } }, out, own, 2)?.whole).toContain("2 mails");
 });
@@ -79,7 +79,7 @@ test("the rules say why a mail is out of view, and which send rule refused", () 
 	expect(sendRefusal({}, { ...out, recipients: [] }, own, 0)?.block).toBeNull();
 	expect(sendRefusal({ send: { from: ["alias@example.com"] } }, out, own, 0)?.block).toBe("send_from");
 	expect(sendRefusal({ send: { replyOnly: true } }, out, own, 0)?.block).toBe("send_reply");
-	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, recipients: ["eve@evil.example"], answered: ["ada@there.example"] }, own, 0)?.block).toBe("send_reply");
+	expect(sendRefusal({ send: { replyOnly: true } }, { ...out, recipients: ["eve@evil.example"], answered: { people: ["ada@there.example"], received: true } }, own, 0)?.block).toBe("send_reply");
 	expect(sendRefusal({ send: { to: ["*@else.example"] } }, out, own, 0)?.block).toBe("send_to");
 	expect(sendRefusal({}, out, own, 50)?.block).toBe("send_cap");
 	expect(daySpent({}).block).toBe("send_cap");

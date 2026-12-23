@@ -1,7 +1,13 @@
 // Sending a draft that is still a draft: read back from the mail server, so what leaves is what is in Drafts now and the rules are
 // checked against the mail itself. The tool runs this, and so does the panel when the person says yes to a waiting send.
-import type { Rules } from "../grants/rules.ts";
-import { addressesOf, type Folder, folderOfRole, type MailFull, type Shape } from "./model.ts";
+import type { Env } from "../core/env.ts";
+import type { Said } from "../core/said.ts";
+import { mailRefusal, reachedRefusal, strangersOf } from "../grants/outreach.ts";
+import { type Answers, type Rules, sendRefusal } from "../grants/rules.ts";
+import type { GrantedMailbox } from "../grants/store.ts";
+import { linksIn } from "../text/links.ts";
+import { addressesOf, folderOfRole, type MailFull, type Shape } from "./model.ts";
+import { type Reach, reachedOf, reachOf } from "./outreach.ts";
 import type { MailServer, Sent } from "./server.ts";
 import { needsHeaders, readable } from "../tools/view.ts";
 
@@ -10,10 +16,10 @@ export type Sendable = { mail: MailFull; from: string; recipients: string[]; ide
 export const NO_SENDER = "The draft's From is not an address of this mailbox.";
 export const DRAFT_GONE = "This draft is no longer in Drafts: it was sent, removed or changed by the person. Write it again with draft_mail.";
 
-/** The draft as it is on the server now; null when it is no longer a draft in Drafts. */
-export async function sendableOf(server: MailServer, shape: Shape, emailId: string): Promise<Sendable | null> {
+/** The draft as it is on the server now, with its HTML when a link limit reads it; null when it is no longer a draft in Drafts. */
+export async function sendableOf(server: MailServer, shape: Shape, emailId: string, box: GrantedMailbox): Promise<Sendable | null> {
 	const draftsId = folderOfRole(shape.folders, "drafts")?.id;
-	const [mail] = await server.fulls([emailId], false);
+	const [mail] = await server.fulls([emailId], false, box.outreach.links !== undefined);
 	if (!mail || !draftsId || mail.mailboxIds[draftsId] !== true || mail.keywords.$draft !== true) return null;
 	const from = (mail.from?.[0]?.email ?? "").toLowerCase();
 	return {
@@ -37,11 +43,30 @@ export const someRefused = (refused: number, all: number): string => `The mail s
  * The people of the mail a draft answers, when the agent can still read that mail: who a reply-only grant may write to. Under
  * `senderOnly`, its one From only, and only when the mail server passed that sender's DMARC: a Reply-To or Cc widens nothing.
  */
-export async function answeredOf(server: MailServer, rules: Rules, folders: readonly Folder[], now: number, replyTo: string | null, ownSender: string | undefined): Promise<string[] | null> {
+export async function answeredOf(server: MailServer, rules: Rules, shape: Shape, now: number, replyTo: string | null, ownSender: string | undefined): Promise<Answers | null> {
 	if (!replyTo) return null;
 	const senderOnly = rules.send?.senderOnly === true;
 	const [original] = await server.heads([replyTo], senderOnly || needsHeaders(rules));
-	if (!original || !readable(rules, original, folders, now, ownSender)) return null;
-	if (senderOnly) return original.verified === true && original.from?.length === 1 ? addressesOf(original.from) : null;
-	return addressesOf(original.from, original.replyTo, original.to, original.cc);
+	if (!original || !readable(rules, original, shape.folders, now, ownSender)) return null;
+	const own = shape.identities.map((identity) => identity.email);
+	const from = addressesOf(original.from);
+	const received = from.length > 0 && !from.some((address) => own.includes(address));
+	if (senderOnly) return original.verified === true && from.length === 1 ? { people: from, received } : null;
+	return { people: addressesOf(original.from, original.replyTo, original.to, original.cc), received };
+}
+
+/**
+ * Whether a draft may leave now: the grant's send rules, then the mailbox's limits on outreach. Both ways a mail leaves ask this,
+ * and take the slot (slots.ts) with the `reach` it answers. `sentToday`: the agent's sends that count toward its day.
+ */
+export async function checkSend(env: Env, server: MailServer, box: GrantedMailbox, clientId: string, shape: Shape, draft: Sendable, replyTo: string | null, sentToday: number, now: number): Promise<{ refusal: Said | null; reach: Reach }> {
+	const own = shape.identities.map((identity) => identity.email);
+	const out = { from: draft.from, recipients: draft.recipients, answered: await answeredOf(server, box.rules, shape, now, replyTo, env.MAIL_FROM) };
+	const strangers = strangersOf(out, own, box.outreach);
+	const reach = await reachOf(env, box, strangers);
+	const refusal =
+		sendRefusal(box.rules, out, own, sentToday) ??
+		mailRefusal(box.outreach, strangers.length, box.outreach.links === undefined ? 0 : linksIn(draft.mail)) ??
+		reachedRefusal(box.outreach, box.rules, reach.contacts.length, await reachedOf(env.DB, box, clientId, reach, now), now);
+	return { refusal, reach };
 }

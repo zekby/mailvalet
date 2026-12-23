@@ -48,6 +48,8 @@ export const RULES = z.strictObject({
 			/** The mailbox's addresses it may send as. Unset: all of them. */
 			from: ADDRESSES.optional(),
 			perDay: z.number().int().min(1).max(500).optional(),
+			/** People it may reach by outreach in 24 hours, inside the mailbox's own limits (outreach.ts). */
+			outreachPerDay: z.number().int().min(1).max(500).optional(),
 		})
 		.optional(),
 });
@@ -109,10 +111,12 @@ export function outOfView(rules: Rules, mail: Seen, now: number): OutOfView | nu
 	return null;
 }
 
-/** What a draft would send. `answered`: the people of the mail it answers, null when it answers none the agent can read. */
-export type Outgoing = { from: string; recipients: readonly string[]; answered: readonly string[] | null };
+/** The mail a draft answers: its people, and whether someone else wrote it (`received`), not the mailbox itself. */
+export type Answers = { people: readonly string[]; received: boolean };
+/** What a draft would send. `answered`: null when it answers no mail the agent can read. */
+export type Outgoing = { from: string; recipients: readonly string[]; answered: Answers | null };
 
-const PANEL = "The person can change this in their Mailvalet panel.";
+export const PANEL = "The person can change this in their Mailvalet panel.";
 
 /** Why this send may not go, in words for the agent; null when it may. Addresses go in the part nothing keeps (src/core/said.ts). */
 export function sendRefusal(rules: Rules, out: Outgoing, identities: readonly string[], sentToday: number): Said | null {
@@ -125,7 +129,7 @@ export function sendRefusal(rules: Rules, out: Outgoing, identities: readonly st
 	if (send.replyOnly || send.senderOnly) {
 		if (!out.answered && send.senderOnly) return new Said("From this address an agent may only answer a mail whose sender passed DMARC: write the draft with draft_mail and `reply_to`.", null, "send_reply");
 		if (!out.answered) return new Said(`This agent may only answer mail it can read: write the draft with draft_mail and \`reply_to\`. ${PANEL}`, null, "send_reply");
-		const people = out.answered.map(normalize);
+		const people = out.answered.people.map(normalize);
 		const outside = recipients.filter((address) => !people.includes(address));
 		const only = send.senderOnly ? "the sender of the mail it answers." : `the people already in the mail. ${PANEL}`;
 		if (outside.length > 0) return new Said(`This agent may only answer ${only}`, `Not in it: ${outside.join(", ")}.`, "send_reply");

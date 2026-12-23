@@ -23,6 +23,10 @@ export const SHIELD_GROUP = {
 	send_reply: "refused",
 	send_to: "refused",
 	send_cap: "refused",
+	outreach_people: "refused",
+	outreach_links: "refused",
+	outreach_repeat: "refused",
+	outreach_cap: "refused",
 	manager: "refused",
 } as const satisfies Record<string, ShieldGroup>;
 

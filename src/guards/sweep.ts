@@ -6,6 +6,7 @@
 import { ACTIVITY_DAYS } from "../mcp/activity.ts";
 import { DAY_SECONDS, dayString, type Env } from "../core/env.ts";
 import { type ProviderHeld, releaseProvider } from "../domains/setup.ts";
+import { OUTREACH_KEEP_DAYS } from "../grants/outreach.ts";
 import { expiredGrant } from "../grants/store.ts";
 
 const HOUR_SECONDS = 3600;
@@ -56,6 +57,7 @@ export async function sweep(db: D1Database, now: number, env?: Pick<Env, "TOKEN_
 		db.prepare("DELETE FROM hook_retry WHERE due_at < ?1").bind((now - DAY_SECONDS) * 1000),
 		// A send counts for 24 hours (src/mail/slots.ts).
 		db.prepare("DELETE FROM send_slot WHERE at < ?1").bind(now - SLOT_KEEP_DAYS * DAY_SECONDS),
+		db.prepare("DELETE FROM outreach WHERE at < ?1").bind(now - OUTREACH_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM shared_send WHERE at < ?1").bind(now - SLOT_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM gate_delivery WHERE at < ?1").bind(now - DELIVERY_KEEP_DAYS * DAY_SECONDS),
 		db.prepare("DELETE FROM telegram_link WHERE expires_at <= ?1").bind(now),

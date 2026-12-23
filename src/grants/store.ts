@@ -5,11 +5,15 @@ import type { Env } from "../core/env.ts";
 import { type Binding, bindingApart, HOLD_COLUMNS, HOLD_JOIN, type HoldEnv, mayHold } from "../domains/hold.ts";
 import { type Held, heldInInbox } from "../gate/scope.ts";
 import { type Mailbox, mailboxColumns } from "../mailboxes/store.ts";
+import { type Outreach, outreachOf } from "./outreach.ts";
 import { type Level, type Rules, rulesOf } from "./rules.ts";
 
 export type Grant = { mailboxId: string; level: Level; rules: Rules; expiresAt: number | null };
-/** `revision`: changes whenever the grant does. */
-export type GrantedMailbox = Mailbox & { level: Level; rules: Rules; expiresAt: number | null; revision: string };
+/**
+ * `revision`: changes whenever the grant does. `outreach`: the mailbox's limits on outreach, shared by its agents, and
+ * `outreachStored`: their stored text, which a send must still find (src/mail/slots.ts).
+ */
+export type GrantedMailbox = Mailbox & { level: Level; rules: Rules; expiresAt: number | null; revision: string; outreach: Outreach; outreachStored: string };
 
 /** The granted mailbox an agent names, by its id or its address. */
 export function boxNamed(granted: readonly GrantedMailbox[], named: string): GrantedMailbox | null {
@@ -62,7 +66,7 @@ export async function setGrants(db: D1Database, userId: string, clientId: string
 	]);
 }
 
-type Row = Mailbox & Binding & { level: Level; rulesJson: string; expiresAt: number | null; revision: string; owner: string };
+type Row = Mailbox & Binding & { level: Level; rulesJson: string; expiresAt: number | null; revision: string; owner: string; outreachStored: string };
 
 /**
  * What a grant opens now: its own level and rules on a connected mailbox; on an agent inbox, held inside it (src/gate/scope.ts),
@@ -76,14 +80,15 @@ export function heldNow(env: HoldEnv, box: Pick<Mailbox, "userId" | "viaId" | "a
 
 /**
  * The agent's mailboxes with what each grant opens now: what every decision about an agent reads (a call, a send that waited, an
- * event, a file link). Not read: a grant past its end time, a grant whose stored rules do not fit (it opens nothing until the
- * person saves it again), every grant of a person whose address left SIGN_IN_ALLOW, and a grant on an agent inbox whose domain
- * no longer holds it. A grant on an agent inbox is held inside it (src/gate/scope.ts).
+ * event, a file link). Not read: a grant past its end time, a grant whose stored rules or whose mailbox's limits do not fit (it
+ * opens nothing until the person saves them again), every grant of a person whose address left SIGN_IN_ALLOW, and a grant on an
+ * agent inbox whose domain no longer holds it. A grant on an agent inbox is held inside it (src/gate/scope.ts).
  */
 export async function grantedMailboxes(env: Pick<Env, "DB" | "SIGN_IN_ALLOW"> & HoldEnv, userId: string, clientId: string, now: number): Promise<GrantedMailbox[]> {
 	const { results } = await env.DB
 		.prepare(
-			`SELECT ${mailboxColumns("m")}, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt, coalesce(g.revision, '') AS revision, u.email AS owner, ${HOLD_COLUMNS}
+			`SELECT ${mailboxColumns("m")}, g.level, g.rules AS rulesJson, g.expires_at AS expiresAt, coalesce(g.revision, '') AS revision, u.email AS owner,
+				(SELECT outreach FROM mailbox WHERE id = m.id) AS outreachStored, ${HOLD_COLUMNS}
 			 FROM "grant" g JOIN mailbox_seen m ON m.id = g.mailbox_id JOIN "user" u ON u.id = m.user_id ${HOLD_JOIN("m")}
 			 WHERE g.user_id = ?1 AND g.client_id = ?2 AND m.user_id = ?1 AND (g.expires_at IS NULL OR g.expires_at > ?3) ORDER BY m.address`,
 		)
@@ -92,9 +97,10 @@ export async function grantedMailboxes(env: Pick<Env, "DB" | "SIGN_IN_ALLOW"> & 
 	return results.flatMap((stored) => {
 		const [{ rulesJson, owner, ...row }, binding] = bindingApart(stored);
 		const rules = rulesOf(rulesJson);
-		if (!rules || !maySignIn(env, owner)) return [];
+		const outreach = outreachOf(row.outreachStored);
+		if (!rules || !outreach || !maySignIn(env, owner)) return [];
 		const held = heldNow(env, row, binding, { level: row.level, rules });
-		return held ? [{ ...row, ...held }] : [];
+		return held ? [{ ...row, ...held, outreach }] : [];
 	});
 }
 

@@ -1,0 +1,57 @@
+// Who a mailbox's agents reached by outreach (`outreach` in migrations/0007_outreach.sql), for its limits (src/grants/outreach.ts).
+// Addresses are kept as MACs under TOKEN_KEY, bound to the mailbox, and only while a limit counts past sends.
+import { macKey, macOf } from "../core/crypto.ts";
+import { DAY_SECONDS, type Env } from "../core/env.ts";
+import { type Again, counts, type Outreach, type Reached } from "../grants/outreach.ts";
+import { SHARED_DOMAINS } from "../grants/shared-domains.ts";
+import type { GrantedMailbox } from "../grants/store.ts";
+
+/** A person a send reaches, and the names the record knows them and their domain by. `domainKey` null: a public mail provider's. */
+export type Contact = { address: string; addressKey: string; domainKey: string | null };
+
+/** What a send takes from the mailbox's limits. `limits`, `stored`: the limits it was checked against, as read and as stored. */
+export type Reach = { contacts: Contact[]; limits: Outreach; stored: string };
+
+const domainOf = (address: string): string => address.slice(address.lastIndexOf("@") + 1);
+
+/** The people a send reaches, named for the record; none while no limit counts past sends. */
+export async function reachOf(env: Pick<Env, "TOKEN_KEY">, box: GrantedMailbox, strangers: readonly string[]): Promise<Reach> {
+	const reach = { limits: box.outreach, stored: box.outreachStored };
+	if (strangers.length === 0 || !counts(box.outreach, box.rules)) return { ...reach, contacts: [] };
+	const key = await macKey(env.TOKEN_KEY, "outreach");
+	const contacts = strangers.map(async (address): Promise<Contact> => {
+		const domain = domainOf(address);
+		const [addressKey, domainKey] = await Promise.all([macOf(key, `${box.id}\naddress\n${address}`), SHARED_DOMAINS.has(domain) ? null : macOf(key, `${box.id}\ndomain\n${domain}`)]);
+		return { address, addressKey, domainKey };
+	});
+	return { ...reach, contacts: await Promise.all(contacts) };
+}
+
+/** The time a contact must be older than, for a limit in days; null, which no row is newer than, without the limit. */
+export const since = (days: number | undefined, now: number): number | null => (days === undefined ? null : now - days * DAY_SECONDS);
+
+/** What the record holds that bears on a send to these people. */
+export async function reachedOf(db: D1Database, box: GrantedMailbox, clientId: string, { contacts, limits }: Reach, now: number): Promise<Reached> {
+	if (contacts.length === 0) return { day: [], mine: [], addresses: [], domains: [] };
+	const lastOf = (column: "address_key" | "domain_key", keys: (string | null)[], days: number | undefined) =>
+		db
+			.prepare(`SELECT ${column} AS key, max(at) AS at FROM outreach WHERE mailbox_id = ?1 AND ${column} IN (SELECT value FROM json_each(?2)) AND at > ?3 GROUP BY ${column}`)
+			.bind(box.id, JSON.stringify(keys.filter((key) => key !== null)), since(days, now));
+	const [day, addresses, domains] = await db.batch<{ at: number; key: string; clientId: string }>([
+		db.prepare("SELECT at, client_id AS clientId FROM outreach WHERE mailbox_id = ?1 AND at > ?2 ORDER BY at").bind(box.id, now - DAY_SECONDS),
+		lastOf("address_key", contacts.map((one) => one.addressKey), limits.addressDays),
+		lastOf("domain_key", contacts.map((one) => one.domainKey), limits.domainDays),
+	]);
+	const rows = day?.results ?? [];
+	const again = (found: D1Result<{ at: number; key: string }> | undefined, nameOf: (key: string) => string | undefined): Again[] =>
+		(found?.results ?? []).flatMap(({ key, at }) => {
+			const who = nameOf(key);
+			return who ? [{ who, at }] : [];
+		});
+	return {
+		day: rows.map((row) => row.at),
+		mine: rows.filter((row) => row.clientId === clientId).map((row) => row.at),
+		addresses: again(addresses, (key) => contacts.find((one) => one.addressKey === key)?.address),
+		domains: again(domains, (key) => contacts.filter((one) => one.domainKey === key).map((one) => domainOf(one.address))[0]),
+	};
+}

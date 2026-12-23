@@ -5,10 +5,10 @@ import { askAnswer, SEND_ANSWER } from "../asks/answer.ts";
 import { noticeAsk } from "../asks/notice.ts";
 import { askOfDraft, dropWaiting, holdSend, settleAsks, waitingSends } from "../asks/store.ts";
 import { draftOf, forgetDraft, rememberDraft } from "../mail/drafts.ts";
-import { daySpent, sendGate, sendRefusal, sendsADay } from "../grants/rules.ts";
+import { sendGate } from "../grants/rules.ts";
 import type { Sent } from "../mail/server.ts";
-import { answeredOf, DRAFT_GONE, NO_SENDER, sendableOf, sendNow, someRefused } from "../mail/sending.ts";
-import { CHANGED, keepSlot, settleSlot, slotsLastDay, takeSlot, turnedDown, UNSURE } from "../mail/slots.ts";
+import { checkSend, DRAFT_GONE, NO_SENDER, sendableOf, sendNow, someRefused } from "../mail/sending.ts";
+import { CHANGED, keepSlot, settleSlot, slotRefusal, slotsLastDay, takeSlot, turnedDown, UNSURE } from "../mail/slots.ts";
 import { NO_DRAFT } from "./draft.ts";
 import { boxTool, Limit, panelUrl, Told, WAIT, waitFor } from "./kit.ts";
 
@@ -42,15 +42,14 @@ export const sendMail = boxTool({
 		const row = await draftOf(env.DB, box.id, args.draft, caller.clientId);
 		if (!row) throw new Limit(NO_DRAFT);
 		const mail = await server.shape();
-		const draft = await sendableOf(server, mail, args.draft);
+		const draft = await sendableOf(server, mail, args.draft, box);
 		if (!draft) {
 			await forgetDraft(env.DB, box.id, args.draft);
 			throw new Limit(DRAFT_GONE);
 		}
 		const asks = sendGate(box.level) === "ask" || args.ask_first === true;
 		const counted = (await slotsLastDay(env.DB, caller.userId, caller.clientId, box.id, now)) + (asks ? await waitingSends(env.DB, caller.userId, caller.clientId, box.id) : 0);
-		const out = { from: draft.from, recipients: draft.recipients, answered: await answeredOf(server, box.rules, mail.folders, now, row.replyTo, env.MAIL_FROM) };
-		const refusal = sendRefusal(box.rules, out, mail.identities.map((identity) => identity.email), counted);
+		const { refusal, reach } = await checkSend(env, server, box, caller.clientId, mail, draft, row.replyTo, counted, now);
 		if (refusal) throw new Limit(refusal.message, refusal.more, refusal.block);
 		if (!draft.identityId) throw new Limit(NO_SENDER);
 		if (asks) {
@@ -61,11 +60,10 @@ export const sendMail = boxTool({
 			return askAnswer(ask, approvals);
 		}
 		const fresh = await ctx.again();
-		const slot = await takeSlot(env.DB, row, fresh.box, fresh.now);
+		const slot = await takeSlot(env.DB, row, fresh.box, reach, fresh.now);
 		if (!slot) {
-			if (await slotsLastDay(env.DB, caller.userId, caller.clientId, box.id, fresh.now) < sendsADay(box.rules)) throw new Limit(CHANGED);
-			const spent = daySpent(box.rules);
-			throw new Limit(spent.message, null, spent.block);
+			const taken = await slotRefusal(env.DB, row, fresh.box, reach, fresh.now);
+			throw taken ? new Limit(taken.message, taken.more, taken.block) : new Limit(CHANGED);
 		}
 		let sent: Sent;
 		try {

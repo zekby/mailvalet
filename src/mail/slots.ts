@@ -3,11 +3,16 @@
 import { randomId } from "../core/crypto.ts";
 import { DAY_SECONDS } from "../core/env.ts";
 import type { DraftRow } from "./drafts.ts";
+import type { Said } from "../core/said.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
-import { sendsADay } from "../grants/rules.ts";
+import { reachedRefusal } from "../grants/outreach.ts";
+import { daySpent, sendsADay } from "../grants/rules.ts";
+import { type Reach, reachedOf, since } from "./outreach.ts";
 import { MailServerError } from "./server.ts";
 
 const ID_BYTES = 12;
+/** More people than any limit counts: what a limit that is not set compares with. */
+const NO_LIMIT = 1_000_000_000;
 
 export const UNSURE = "Delivery is uncertain. Check Sent before writing another draft. This draft cannot be sent again.";
 export const CHANGED = "The draft, approval or access changed. Check the mailbox and the grant before trying again.";
@@ -18,11 +23,13 @@ export async function slotsLastDay(db: D1Database, userId: string, clientId: str
 	return n ?? 0;
 }
 
-/** Claim the owned draft and one unit of capacity in a single transaction. Both delivery paths
- * use the same gate after reading the remote draft. A declined reservation leaves the draft intact.
+/** Claim the owned draft, one unit of capacity and the people it reaches (`reach`, from `checkSend`) in a single transaction.
+ * Both delivery paths use the same gate after reading the remote draft. The mailbox's limits on outreach must still be the ones the
+ * draft was checked against. A declined reservation leaves the draft intact.
  */
-export async function takeSlot(db: D1Database, draft: DraftRow, box: GrantedMailbox, now: number, askId: string | null = null): Promise<string | null> {
+export async function takeSlot(db: D1Database, draft: DraftRow, box: GrantedMailbox, { contacts, limits, stored }: Reach, now: number, askId: string | null = null): Promise<string | null> {
 	const id = randomId(ID_BYTES);
+	const people = JSON.stringify(contacts.map((one) => ({ a: one.addressKey, d: one.domainKey })));
 	const [slot] = await db.batch<{ id: string }>([
 		db.prepare(`INSERT INTO send_slot (id, user_id, client_id, mailbox_id, email_id, state, at)
 			SELECT ?1, d.user_id, d.client_id, d.mailbox_id, d.email_id, 'held', ?6
@@ -35,12 +42,29 @@ export async function takeSlot(db: D1Database, draft: DraftRow, box: GrantedMail
 				OR (g.level IN ('ask', 'full') AND EXISTS (SELECT 1 FROM ask WHERE id = ?10 AND mailbox_id = ?4 AND email_id = ?5
 					AND user_id = ?2 AND client_id = ?3 AND state = 'running')))
 			AND (SELECT count(*) FROM send_slot WHERE user_id = ?2 AND client_id = ?3 AND mailbox_id = ?4 AND at > ?11) < ?12
+			AND (SELECT outreach FROM mailbox WHERE id = ?4) = ?13
+			AND (?14 = 0 OR (
+				(SELECT count(*) FROM outreach WHERE mailbox_id = ?4 AND at > ?11) + ?14 <= ?15
+				AND (SELECT count(*) FROM outreach WHERE mailbox_id = ?4 AND at > ?6 - 3600) + ?14 <= ?16
+				AND (SELECT count(*) FROM outreach WHERE mailbox_id = ?4 AND client_id = ?3 AND at > ?11) + ?14 <= ?17
+				AND NOT EXISTS (SELECT 1 FROM outreach WHERE mailbox_id = ?4 AND at > ?19 AND address_key IN (SELECT json_extract(value, '$.a') FROM json_each(?18)))
+				AND NOT EXISTS (SELECT 1 FROM outreach WHERE mailbox_id = ?4 AND at > ?20 AND domain_key IN (SELECT json_extract(value, '$.d') FROM json_each(?18)))))
 			RETURNING id`)
-			.bind(id, draft.userId, draft.clientId, box.id, draft.emailId, now, draft.createdAt, draft.replyTo, box.revision, askId, now - DAY_SECONDS, sendsADay(box.rules)),
+			.bind(id, draft.userId, draft.clientId, box.id, draft.emailId, now, draft.createdAt, draft.replyTo, box.revision, askId, now - DAY_SECONDS, sendsADay(box.rules),
+				stored, contacts.length, limits.perDay ?? NO_LIMIT, limits.perHour ?? NO_LIMIT, box.rules.send?.outreachPerDay ?? NO_LIMIT, people, since(limits.addressDays, now), since(limits.domainDays, now)),
+		db.prepare(`INSERT INTO outreach (slot_id, mailbox_id, client_id, address_key, domain_key, at)
+			SELECT ?1, ?2, ?3, json_extract(value, '$.a'), json_extract(value, '$.d'), ?4 FROM json_each(?5) WHERE EXISTS (SELECT 1 FROM send_slot WHERE id = ?1)`)
+			.bind(id, box.id, draft.clientId, now, people),
 		db.prepare(`DELETE FROM draft WHERE mailbox_id = ?1 AND email_id = ?2 AND EXISTS (SELECT 1 FROM send_slot WHERE id = ?3)`)
 			.bind(box.id, draft.emailId, id),
 	]);
 	return slot?.results[0]?.id ?? null;
+}
+
+/** Why `takeSlot` declined a draft that `checkSend` let through: another send took the room since, or the draft or a rule changed. */
+export async function slotRefusal(db: D1Database, draft: DraftRow, box: GrantedMailbox, reach: Reach, now: number): Promise<Said | null> {
+	if ((await slotsLastDay(db, draft.userId, draft.clientId, box.id, now)) >= sendsADay(box.rules)) return daySpent(box.rules);
+	return reachedRefusal(reach.limits, box.rules, reach.contacts.length, await reachedOf(db, box, draft.clientId, reach, now), now);
 }
 
 /** The mail left: the slot stays taken. */
@@ -54,8 +78,8 @@ export async function keepSlot(db: D1Database, id: string): Promise<void> {
  */
 export const turnedDown = (error: unknown): boolean => error instanceof MailServerError && error.fault !== "unreachable";
 
-/** After a send that failed: a send the server turned down gives its slot back; one it did not answer keeps it as `unsure`. */
+/** After a send that failed: a send the server turned down gives back its slot and the people it reached; one it did not answer keeps both, as `unsure`. */
 export async function settleSlot(db: D1Database, id: string, error: unknown): Promise<void> {
-	if (turnedDown(error)) await db.prepare("DELETE FROM send_slot WHERE id = ?1").bind(id).run();
+	if (turnedDown(error)) await db.batch([db.prepare("DELETE FROM outreach WHERE slot_id = ?1").bind(id), db.prepare("DELETE FROM send_slot WHERE id = ?1").bind(id)]);
 	else await db.prepare("UPDATE send_slot SET state = 'unsure' WHERE id = ?1").bind(id).run();
 }
