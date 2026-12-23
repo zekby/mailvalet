@@ -83,7 +83,7 @@ test("a grant on an inbox sees its folder only, sends as its address only, and s
 test("a sender-only rule answers the one sender of a verified mail, and no one else", () => {
 	const rules = { send: { senderOnly: true } };
 	const from = "bot@agents.example.com";
-	const out = (recipients: string[], answered: string[] | null) => sendRefusal(rules, { from, recipients, answered }, [from], 0);
+	const out = (recipients: string[], answered: string[] | null) => sendRefusal(rules, { from, recipients, answered: answered && { people: answered, received: true } }, [from], 0);
 	expect(out(["a@shop.example"], null)?.message).toContain("passed DMARC");
 	expect(out(["a@shop.example", "b@shop.example"], ["a@shop.example"])?.message).toContain("only answer the sender of the mail it answers");
 	expect(out(["A@shop.example"], ["a@shop.example"])).toBeNull();

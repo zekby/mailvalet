@@ -12,6 +12,11 @@ export type Contact = { address: string; addressKey: string; domainKey: string |
 /** What a send takes from the mailbox's limits. `limits`, `stored`: the limits it was checked against, as read and as stored. */
 export type Reach = { contacts: Contact[]; limits: Outreach; stored: string };
 
+/** Replaces a mailbox's limits, for every agent that sends from it; false when the person has no such mailbox. */
+export async function setOutreach(db: D1Database, userId: string, mailboxId: string, limits: Outreach): Promise<boolean> {
+	return (await db.prepare("UPDATE mailbox SET outreach = ?3 WHERE id = ?1 AND user_id = ?2 RETURNING id").bind(mailboxId, userId, JSON.stringify(limits)).first()) !== null;
+}
+
 const domainOf = (address: string): string => address.slice(address.lastIndexOf("@") + 1);
 
 /** The people a send reaches, named for the record; none while no limit counts past sends. */

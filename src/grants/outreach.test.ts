@@ -1,0 +1,69 @@
+import { expect, test } from "bun:test";
+import { mailRefusal, outreachOf, reachedRefusal, strangersOf } from "./outreach.ts";
+import type { Outgoing } from "./rules.ts";
+import { rulesOf } from "./rules.ts";
+
+const NOW = 1_800_000_000;
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const OWN = ["me@example.com", "sales@example.com"];
+const out = (recipients: string[], answered: Outgoing["answered"] = null): Outgoing => ({ from: "me@example.com", recipients, answered });
+const NOBODY = { day: [], mine: [], addresses: [], domains: [] };
+
+test("outreach is mail to people who are not in a received mail it answers", () => {
+	expect(strangersOf(out(["Ada@There.example", "ada@there.example", "sales@example.com"]), OWN, {})).toEqual(["ada@there.example"]);
+	const people = ["ada@there.example", "bob@there.example"];
+	expect(strangersOf(out(["ada@there.example", "bob@there.example"], { people, received: true }), OWN, {})).toEqual([]);
+	// Someone the agent adds to an answer is a stranger; the others are not.
+	expect(strangersOf(out(["ada@there.example", "eve@else.example"], { people, received: true }), OWN, {})).toEqual(["eve@else.example"]);
+	// Answering a mail the mailbox sent itself is one more mail to someone who never wrote.
+	expect(strangersOf(out(["ada@there.example"], { people, received: false }), OWN, {})).toEqual(["ada@there.example"]);
+	expect(strangersOf(out(["ada@there.example", "x@team.example"]), OWN, { known: ["*@team.example"] })).toEqual(["ada@there.example"]);
+});
+
+test("a mail past the people or links of one mail is refused, and an answer never is", () => {
+	const limits = { perMail: 2, links: 1 };
+	expect(mailRefusal(limits, 2, 1)).toBeNull();
+	expect(mailRefusal(limits, 3, 0)).toMatchObject({ block: "outreach_people", message: expect.stringContaining("may reach 2 people, and this draft reaches 3") });
+	expect(mailRefusal(limits, 1, 2)).toMatchObject({ block: "outreach_links", message: expect.stringContaining("may hold 1 link, and this draft holds 2") });
+	expect(mailRefusal({ links: 0 }, 1, 1)?.block).toBe("outreach_links");
+	expect(mailRefusal(limits, 1, null)?.message).toContain("too long");
+	expect(mailRefusal(limits, 0, 9)).toBeNull();
+	expect(mailRefusal({}, 50, null)).toBeNull();
+});
+
+test("the counts of a day and an hour say when there is room again", () => {
+	const day = [NOW - 20 * HOUR, NOW - 2 * HOUR, NOW - 60];
+	const reached = { ...NOBODY, day, mine: [NOW - 60] };
+	expect(reachedRefusal({ perDay: 4 }, {}, 1, reached, NOW)).toBeNull();
+	const full = reachedRefusal({ perDay: 4 }, {}, 2, reached, NOW);
+	expect(full).toMatchObject({ block: "outreach_cap", more: null });
+	expect(full?.message).toContain(new Date((NOW + 4 * HOUR) * 1000).toISOString());
+	expect(reachedRefusal({ perHour: 2 }, {}, 1, reached, NOW)).toBeNull();
+	expect(reachedRefusal({ perHour: 1 }, {}, 1, reached, NOW)?.message).toContain(new Date((NOW - 60 + HOUR) * 1000).toISOString());
+	// No wait makes room for more people than the limit itself.
+	expect(reachedRefusal({ perDay: 4 }, {}, 5, NOBODY, NOW)?.message).toContain("This draft alone reaches 5");
+	// The agent's own share counts its own sends only.
+	expect(reachedRefusal({}, { send: { outreachPerDay: 1 } }, 1, reached, NOW)?.message).toContain("This agent may reach 1 person");
+	expect(reachedRefusal({}, { send: { outreachPerDay: 2 } }, 1, reached, NOW)).toBeNull();
+	// A limit lowered under what was already sent.
+	expect(reachedRefusal({ perDay: 1 }, {}, 1, reached, NOW)?.message).toContain(new Date((NOW - 60 + DAY) * 1000).toISOString());
+});
+
+test("someone reached before is named only in the part nothing keeps", () => {
+	const said = reachedRefusal({ addressDays: 7 }, {}, 1, { ...NOBODY, addresses: [{ who: "ada@there.example", at: NOW - DAY }] }, NOW);
+	expect(said).toMatchObject({ block: "outreach_repeat", more: expect.stringContaining("ada@there.example") });
+	expect(said?.message).not.toContain("@");
+	expect(said?.more).toContain(new Date((NOW + 6 * DAY) * 1000).toISOString());
+	const domain = reachedRefusal({ domainDays: 1 }, {}, 1, { ...NOBODY, domains: [{ who: "there.example", at: NOW }] }, NOW);
+	expect(domain).toMatchObject({ block: "outreach_repeat", more: expect.stringContaining("there.example") });
+	expect(domain?.message).not.toContain("there.example");
+});
+
+test("limits that do not fit are no limits to run by", () => {
+	expect(outreachOf("{}")).toEqual({});
+	expect(outreachOf('{"perDay":20,"links":0,"known":["*@Team.example"]}')).toEqual({ perDay: 20, links: 0, known: ["*@team.example"] });
+	for (const bad of ["", "{", "[]", '{"perWeek":1}', '{"perDay":0}', '{"addressDays":91}', '{"known":["team"]}']) expect([bad, outreachOf(bad)]).toEqual([bad, null]);
+	expect(rulesOf('{"send":{"outreachPerDay":5}}')).toEqual({ send: { outreachPerDay: 5 } });
+	expect(rulesOf('{"send":{"outreachPerDay":0}}')).toBeNull();
+});

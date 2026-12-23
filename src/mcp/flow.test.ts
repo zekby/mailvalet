@@ -497,7 +497,7 @@ test("a send the mail server turned down gives its slot back, one it did not ans
 	const claim = async (emailId: string, at = NOW) => {
 		const draft = { userId: USER, clientId: AGENT, mailboxId: r.mailbox, emailId, createdAt: NOW, replyTo: null };
 		await rememberDraft(r.db, draft, box.authRevision);
-		return takeSlot(r.db, draft, box, at);
+		return takeSlot(r.db, draft, box, { contacts: [], limits: box.outreach, stored: box.outreachStored }, at);
 	};
 	const left = () => slotsLastDay(r.db, USER, AGENT, r.mailbox, NOW);
 	await settleSlot(r.db, (await claim("d1")) ?? "", new MailServerError("method", "The server said no."));
