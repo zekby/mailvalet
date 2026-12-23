@@ -76,6 +76,17 @@ test("a recipient the mail server refused is not counted as reached, sent at onc
 	expect((await mail(r, { to: ["cem@two.example"] })).state).toBe("sent");
 });
 
+test("a mail that left counts and is not offered again when its move to Sent ends in an error", async () => {
+	const r = await rig("full");
+	await limit(r, { addressDays: 7 });
+	r.jmap.refuseMove = "error";
+	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");
+	expect(r.jmap.sent).toHaveLength(1);
+	expect(rows(r)).toBe(1);
+	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM draft").get()?.n).toBe(0);
+	expect(Object.keys(r.jmap.mail(r.jmap.sent[0]?.emailId ?? "")?.mailboxIds ?? {})).toEqual(["sent"]);
+});
+
 test("the record holds no address or domain, only while a limit counts, and goes after 90 days", async () => {
 	const r = await rig("full");
 	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");

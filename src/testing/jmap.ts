@@ -52,8 +52,8 @@ export type Fake = {
 	/** Requests seen, as `METHOD path` and, for API calls, the method names. */
 	seen: string[];
 	password: string;
-	/** When set, a send goes out but its move to Sent is refused in the same call. */
-	refuseMove: boolean;
+	/** When set, a send goes out but its move to Sent is refused in the same call: for the mail, or with "error" as a whole. */
+	refuseMove: boolean | "error";
 	/** When set, discovery without a password is answered as Stalwart does: a redirect, then a session with no accounts. */
 	anonymousSession: boolean;
 	/** When true, submission capability fails with unknownCapability; when "account", Identity/get fails with accountNotSupportedByMethod. */
@@ -270,6 +270,7 @@ export function fakeJmap(): Fake {
 			fake.sent.push({ emailId: mail.id, to: [...mail.to, ...mail.cc, ...mail.bcc].map((one) => one.email) });
 			const after = (args.onSuccessUpdateEmail as Record<string, Record<string, unknown>> | undefined)?.["#send"];
 			const created = { created: { send: { id: `s${next++}` } } };
+			if (fake.refuseMove === "error") return [created, { error: "serverFail" }];
 			if (fake.refuseMove) return [created, { notUpdated: { [mail.id]: { type: "forbidden" } } }];
 			if (after) patch(mail, after);
 			return [created, { updated: { [mail.id]: null } }];
@@ -328,7 +329,7 @@ export function fakeJmap(): Fake {
 					break;
 				}
 				answers.set(id, first ?? {});
-				methodResponses.push([name, first ?? {}, id], ...more.map((one): [string, Record<string, unknown>, string] => ["Email/set", one, id]));
+				methodResponses.push([name, first ?? {}, id], ...more.map((one): [string, Record<string, unknown>, string] => (typeof one.error === "string" ? ["error", { type: one.error }, id] : ["Email/set", one, id])));
 			}
 			return Response.json({ methodResponses });
 		}

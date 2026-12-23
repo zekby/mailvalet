@@ -17,6 +17,10 @@ export async function setOutreach(db: D1Database, userId: string, mailboxId: str
 	return (await db.prepare("UPDATE mailbox SET outreach = ?3 WHERE id = ?1 AND user_id = ?2 RETURNING id").bind(mailboxId, userId, JSON.stringify(limits)).first()) !== null;
 }
 
+/** A mailbox's limits as stored; null when the person has no such mailbox. */
+export const storedOutreach = (db: D1Database, userId: string, mailboxId: string): Promise<string | null> =>
+	db.prepare("SELECT outreach FROM mailbox WHERE id = ?1 AND user_id = ?2").bind(mailboxId, userId).first<string>("outreach");
+
 const domainOf = (address: string): string => address.slice(address.lastIndexOf("@") + 1);
 
 /** The people a send reaches, named for the record; none while no limit counts past sends. */

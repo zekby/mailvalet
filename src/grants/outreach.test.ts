@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Said } from "../core/said.ts";
-import { mailRefusal, outreachOf, reachedRefusal, strangersOf } from "./outreach.ts";
+import { loosens, mailRefusal, outreachLine, outreachOf, reachedRefusal, strangersOf } from "./outreach.ts";
 import { type Outgoing, rulesOf } from "./rules.ts";
 
 const NOW = 1_800_000_000;
@@ -50,6 +50,29 @@ test("the counts of a day and an hour say when there is room again", () => {
 	expect(reachedRefusal({}, { send: { outreachPerDay: 2 } }, 1, reached, NOW)).toBeNull();
 	// A limit lowered under what was already sent.
 	expect(reachedRefusal({ perDay: 1 }, {}, 1, reached, NOW)?.message).toContain(new Date((NOW - 60 + DAY) * 1000).toISOString());
+});
+
+test("of several limits, the one that waits longest says when", () => {
+	const day = [NOW - DAY + 300, NOW - 300];
+	const said = reachedRefusal({ perDay: 2, perHour: 1 }, {}, 1, { ...NOBODY, day }, NOW)?.message;
+	expect(said).toContain("in one hour");
+	expect(said).toContain(new Date((NOW - 300 + HOUR) * 1000).toISOString());
+	const again = { ...NOBODY, addresses: [{ who: "ada@there.example", at: NOW - DAY }], domains: [{ who: "there.example", at: NOW - DAY }] };
+	expect(reachedRefusal({ addressDays: 2, domainDays: 7 }, {}, 1, again, NOW)?.more).toContain(`there.example (free from ${new Date((NOW + 6 * DAY) * 1000).toISOString()})`);
+	expect(reachedRefusal({ addressDays: 7, perMail: 9, perDay: 1 }, {}, 2, again, NOW)?.message).toContain("This draft alone reaches 2");
+});
+
+test("limits are loosened by a higher count, a shorter wait, one left out or one more known", () => {
+	const before = { perDay: 20, links: 0, addressDays: 7, known: ["*@team.example"] };
+	for (const same of [before, { ...before, perDay: 19 }, { ...before, addressDays: 8 }, { ...before, perHour: 5 }, { ...before, known: undefined }]) expect([same, loosens(before, same)]).toEqual([same, false]);
+	for (const more of [{}, { ...before, perDay: 21 }, { ...before, links: 1 }, { ...before, addressDays: 6 }, { ...before, links: undefined }, { ...before, known: ["*@team.example", "x@y.example"] }]) expect([more, loosens(before, more)]).toEqual([more, true]);
+	expect(loosens({}, { perDay: 20, domainDays: 1 })).toBe(false);
+	expect(loosens(null, before)).toBe(true);
+});
+
+test("an agent is not told whom the person listed as known", () => {
+	expect(outreachLine({ links: 1, known: ["ada@team.example"] }, undefined)).not.toContain("team.example");
+	expect(outreachLine({ known: ["ada@team.example"] }, undefined)).toBeNull();
 });
 
 test("someone reached before is named only in the part nothing keeps", () => {

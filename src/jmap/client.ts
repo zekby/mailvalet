@@ -85,7 +85,7 @@ export type Answers = Record<string, Record<string, unknown>>;
 /** A reference to an earlier call's answer in the same request (RFC 8620 3.7). */
 export const resultOf = (id: string, name: string, path: string) => ({ resultOf: id, name, path });
 
-/** Runs the calls in order in one request; `accountId` is added to each. The first method error ends it. */
+/** Runs the calls in order in one request; `accountId` is added to each. The first call that ends in an error ends it. */
 export async function call(conn: Conn, calls: Invocation[], using: readonly string[] = [CAPABILITY.core, CAPABILITY.mail]): Promise<Answers> {
 	const methodCalls = calls.map(([name, args, id]) => [name, { accountId: conn.accountId, ...args }, id]);
 	const response = await fetch(conn.apiUrl, {
@@ -108,6 +108,8 @@ export async function call(conn: Conn, calls: Invocation[], using: readonly stri
 	if (!body?.methodResponses) throw new MailServerError("unreachable", "The mail server's answer is not JMAP.");
 	const answers: Answers = {};
 	for (const [name, args, id] of body.methodResponses) {
+		// The error of a second answer (below) is its own: what the first did, such as a mail sent, is done.
+		if (name === "error" && id in answers) continue;
 		if (name === "error") throw new MailServerError("method", "The mail server refused the call.", String(args.type), `It said: ${String(args.description ?? args.type)}.`);
 		// A set call may answer twice under one id (EmailSubmission/set with onSuccessUpdateEmail): the first is its own, the
 		// second is kept as `<id>+`.

@@ -58,14 +58,15 @@ export function RulesSection() {
 			<p>
 				Cold mail harms the address it comes from, whichever agent wrote it. So these limits belong to the mailbox, and all its agents share them. Set them under
 				Mailboxes, in the mailbox's menu, or on an agent inbox. A new mailbox has none; turning them on fills in a careful start.
+				Loosening them later takes a recent sign-in.
 			</p>
 			<p>
 				<strong>Outreach</strong> is mail to someone who is not in a received mail it answers. Writing again to someone who never wrote back is outreach too, also as an
-				answer to your own mail. Your own addresses and the people you list as known are never outreach. Answers to mail others sent you never count.
+				answer to your own mail. Your own addresses and the people you list as known are never outreach. Answers to mail others sent you never count. A draft is no mail to answer.
 			</p>
 			<ul>
 				<li>
-					<strong>New people in 24 hours</strong> and <strong>in one hour:</strong> people, not mails. A mail to three counts three.
+					<strong>New people in 24 hours</strong> and <strong>in one hour:</strong> people, not mails. A mail to three counts three, and writing to one person twice counts two.
 				</li>
 				<li>
 					<strong>New people on one email:</strong> To, Cc and Bcc together.

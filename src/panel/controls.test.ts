@@ -68,6 +68,14 @@ test("a mailbox's outreach limits are set whole, by its own person only, and nev
 	expect((await set({}, cookie, "nope")).status).toBe(404);
 	expect((await set({ perHour: 5 })).status).toBe(204);
 	expect(await now()).toEqual({ perHour: 5 });
+	// An old sign-in may tighten them, not loosen them.
+	const stored = w.db.sqlite.prepare('SELECT "createdAt" AS at FROM session').get() as { at: number | string };
+	const hourAgo = new Date(Date.now() - 3_600_000);
+	w.db.sqlite.prepare('UPDATE session SET "createdAt" = ?').run(typeof stored.at === "number" ? hourAgo.getTime() : hourAgo.toISOString());
+	expect((await set({ perHour: 4 })).status).toBe(204);
+	const refused = await set({});
+	expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([403, "sign_in_again"]);
+	expect(await now()).toEqual({ perHour: 4 });
 });
 
 test("the activity export holds ids, names, outcomes, times and shield counts, with formulas escaped and no mail id or note", async () => {

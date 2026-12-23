@@ -46,6 +46,17 @@ test("the same person waits for the days set, also as an answer to the mailbox's
 	expect((await mail(r, { to: ["ada@there.example"] })).state).toBe("sent");
 });
 
+test("a draft is no mail to answer, an agent inbox's in the same Drafts or the agent's own", async () => {
+	const r = await rig("full");
+	await limit(r, { perDay: 1 });
+	r.jmap.add({ id: "cold", mailboxIds: { drafts: true }, keywords: { $draft: true }, from: [person("bot@agents.example")], to: [person("ada@there.example"), person("bob@else.example")] });
+	expect((await mail(r, { reply_to: "cold", to: ["ada@there.example", "bob@else.example"] })).error).toContain("This draft alone reaches 2");
+	await r.grant("full", { send: { replyOnly: true } });
+	const own = await r.call("draft_mail", { mailbox: r.mailbox, to: ["ada@there.example"], subject: "Hello", body: "Hi" });
+	expect((await mail(r, { reply_to: own.draft })).error).toContain("may only answer mail");
+	expect(r.jmap.sent).toEqual([]);
+});
+
 test("the same domain waits for the days set, and a public mail provider's does not", async () => {
 	const r = await rig("full");
 	await limit(r, { domainDays: 1, known: ["*@team.example"] });
@@ -109,7 +120,7 @@ test("an agent reads the limits and its own share before it writes", async () =>
 	const sends = async () => ((await r.call("list_mailboxes")).mailboxes as { sends: { outreach?: string } }[])[0]?.sends.outreach;
 	await limit(r, { perDay: 20, addressDays: 7, links: 1, known: ["*@team.example"] });
 	expect(await sends()).toBe(
-		"Outreach is mail to people who are not in a received mail it answers. At most: 5 people in 24 hours for this agent; 20 people in 24 hours for all agents of this mailbox together; the same address once in 7 days; 1 link. Never outreach: *@team.example.",
+		"Outreach is mail to people who are not in a received mail it answers. At most: 5 people in 24 hours for this agent; 20 people in 24 hours for all agents of this mailbox together; the same address once in 7 days; 1 link. Mail to the people the person listed as known is never outreach.",
 	);
 	await limit(r, {});
 	await r.grant("full");

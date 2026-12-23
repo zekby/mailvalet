@@ -41,6 +41,14 @@ export function outreachOf(json: string): Outreach | null {
 	}
 }
 
+/** Whether new limits let a mail go that the old ones keep back. `before` null: limits that do not fit, which let none go. */
+export function loosens(before: Outreach | null, after: Outreach): boolean {
+	if (!before) return true;
+	const more = (["perDay", "perHour", "perMail", "links"] as const).some((limit) => (after[limit] ?? Infinity) > (before[limit] ?? Infinity));
+	const sooner = (["addressDays", "domainDays"] as const).some((limit) => (after[limit] ?? 0) < (before[limit] ?? 0));
+	return more || sooner || (after.known ?? []).some((pattern) => !before.known?.includes(pattern));
+}
+
 /** Whether a limit counts past sends, so the people a send reaches are recorded. */
 export const counts = (limits: Outreach, rules: Rules): boolean =>
 	[limits.perDay, limits.perHour, limits.addressDays, limits.domainDays, rules.send?.outreachPerDay].some((limit) => limit !== undefined);
@@ -51,7 +59,7 @@ export function strangersOf(out: Outgoing, own: readonly string[], limits: Outre
 	return [...new Set(out.recipients.map(normalize))].filter((address) => !met.has(address) && !matches(limits.known ?? [], address));
 }
 
-/** The limits in words for an agent (list_mailboxes); null when none is set. */
+/** The limits in words for an agent (list_mailboxes); null when none is set. Whom the person listed as known is not told. */
 export function outreachLine(limits: Outreach, share: number | undefined): string | null {
 	const said = [
 		share === undefined ? null : `${people(share)} in 24 hours for this agent`,
@@ -63,7 +71,7 @@ export function outreachLine(limits: Outreach, share: number | undefined): strin
 		limits.links === undefined ? null : links(limits.links),
 	].filter((one) => one !== null);
 	if (said.length === 0) return null;
-	return `${WHAT} At most: ${said.join("; ")}.${limits.known ? ` Never outreach: ${limits.known.join(", ")}.` : ""}`;
+	return `${WHAT} At most: ${said.join("; ")}.${limits.known ? " Mail to the people the person listed as known is never outreach." : ""}`;
 }
 
 const WHAT = "Outreach is mail to people who are not in a received mail it answers.";
@@ -91,30 +99,37 @@ export type Again = { who: string; at: number };
  */
 export type Reached = { day: readonly number[]; mine: readonly number[]; addresses: readonly Again[]; domains: readonly Again[] };
 
+/** A limit that keeps a send back, and when it lets it go: never, when `until` is Infinity. */
+type Wait = { until: number; said: Said };
+
 /** Why `more` people do not fit under `limit` in `seconds`; null when they do. */
-function full(limit: number | undefined, taken: readonly number[], more: number, seconds: number, whose: string): Said | null {
+function full(limit: number | undefined, taken: readonly number[], more: number, seconds: number, whose: string): Wait | null {
 	if (limit === undefined || taken.length + more <= limit) return null;
 	const span = seconds === DAY_SECONDS ? "24 hours" : "one hour";
 	const said = `${whose} may reach ${people(limit)} by outreach in ${span}.`;
-	if (more > limit) return new Said(`${said} This draft alone reaches ${more}. ${WHAT} Write it again with draft_mail to fewer. ${PANEL}`, null, "outreach_cap");
-	const freed = (taken[taken.length + more - limit - 1] ?? 0) + seconds;
-	return new Said(`${said} There is room for this draft from ${iso(freed)}. ${WHAT} ${PANEL}`, null, "outreach_cap");
+	if (more > limit) return { until: Infinity, said: new Said(`${said} This draft alone reaches ${more}. ${WHAT} Write it again with draft_mail to fewer. ${PANEL}`, null, "outreach_cap") };
+	const until = (taken[taken.length + more - limit - 1] ?? 0) + seconds;
+	return { until, said: new Said(`${said} There is room for this draft from ${iso(until)}. ${WHAT} ${PANEL}`, null, "outreach_cap") };
 }
 
-const waits = (again: readonly Again[], forDays: number): string => `Reached before: ${again.map((one) => `${one.who} (free from ${iso(one.at + forDays * DAY_SECONDS)})`).join(", ")}.`;
+/** Why people reached again too soon keep a send back; null when there are none. They are named in the part nothing keeps. */
+function repeated(forDays: number | undefined, again: readonly Again[], what: "address" | "domain"): Wait | null {
+	if (forDays === undefined || again.length === 0) return null;
+	const free = again.map((one) => ({ who: one.who, at: one.at + forDays * DAY_SECONDS }));
+	const said = `Outreach from this mailbox may reach the same ${what} once in ${days(forDays)}; an answer to a mail they wrote may go any time. Leave them out or wait. ${PANEL}`;
+	return { until: Math.max(...free.map((one) => one.at)), said: new Said(said, `Reached before: ${free.map((one) => `${one.who} (free from ${iso(one.at)})`).join(", ")}.`, "outreach_repeat") };
+}
 
-/** Why the people reached before keep this send back; null when they do not. Addresses go in the part nothing keeps. */
+/** Why the people reached before keep this send back; null when they do not. Of several limits, the one that does so longest tells when. */
 export function reachedRefusal(limits: Outreach, rules: Rules, strangers: number, reached: Reached, now: number): Said | null {
 	if (strangers === 0) return null;
-	const { addressDays, domainDays } = limits;
-	if (addressDays !== undefined && reached.addresses.length > 0)
-		return new Said(`Outreach from this mailbox may reach the same address once in ${days(addressDays)}; an answer to a mail they wrote may go any time. Leave them out or wait. ${PANEL}`, waits(reached.addresses, addressDays), "outreach_repeat");
-	if (domainDays !== undefined && reached.domains.length > 0)
-		return new Said(`Outreach from this mailbox may reach the same domain once in ${days(domainDays)}; an answer to a mail they wrote may go any time. Leave them out or wait. ${PANEL}`, waits(reached.domains, domainDays), "outreach_repeat");
 	const hour = reached.day.filter((at) => at > now - HOUR_SECONDS);
-	return (
-		full(rules.send?.outreachPerDay, reached.mine, strangers, DAY_SECONDS, "This agent") ??
-		full(limits.perDay, reached.day, strangers, DAY_SECONDS, "This mailbox's agents together") ??
-		full(limits.perHour, hour, strangers, HOUR_SECONDS, "This mailbox's agents together")
-	);
+	const waits = [
+		repeated(limits.addressDays, reached.addresses, "address"),
+		repeated(limits.domainDays, reached.domains, "domain"),
+		full(rules.send?.outreachPerDay, reached.mine, strangers, DAY_SECONDS, "This agent"),
+		full(limits.perDay, reached.day, strangers, DAY_SECONDS, "This mailbox's agents together"),
+		full(limits.perHour, hour, strangers, HOUR_SECONDS, "This mailbox's agents together"),
+	];
+	return waits.reduce((longest, one) => (one && (!longest || one.until > longest.until) ? one : longest), null)?.said ?? null;
 }

@@ -2,12 +2,13 @@
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import * as z from "zod";
+import { isRecent, SIGN_IN_AGAIN } from "../../auth/session.ts";
 import { mayTry } from "../../guards/attempts.ts";
 import { nowSeconds } from "../../core/env.ts";
-import { OUTREACH } from "../../grants/outreach.ts";
+import { loosens, OUTREACH, outreachOf } from "../../grants/outreach.ts";
 import { sweepAgents } from "../../grants/store.ts";
 import { pathOf } from "../../mail/model.ts";
-import { setOutreach } from "../../mail/outreach.ts";
+import { setOutreach, storedOutreach } from "../../mail/outreach.ts";
 import { MailServerError } from "../../mail/server.ts";
 import { connectMailbox } from "../../mailboxes/connect.ts";
 import { checkMailbox } from "../../mailboxes/health.ts";
@@ -91,10 +92,19 @@ export const mailboxRoutes = new Hono<PanelEnv>()
 		await forgetSignIn(c.env, removed);
 		return c.body(null, 204);
 	})
-	/** The limits on outreach of a connected mailbox or an agent inbox, all of them at once: one left out is no limit. */
-	.put("/mailboxes/:id/outreach", body(OUTREACH), async (c) =>
-		(await setOutreach(c.env.DB, c.get("user").id, c.req.param("id"), c.req.valid("json"))) ? c.body(null, 204) : c.json(NOT_FOUND, 404),
-	)
+	/**
+	 * The limits on outreach of a connected mailbox or an agent inbox, all of them at once: one left out is no limit. Loosening them
+	 * widens what its agents may send, so it takes a recent sign-in, as saving a `full` grant does.
+	 */
+	.put("/mailboxes/:id/outreach", body(OUTREACH), async (c) => {
+		const user = c.get("user");
+		const id = c.req.param("id");
+		const limits = c.req.valid("json");
+		const stored = await storedOutreach(c.env.DB, user.id, id);
+		if (stored === null) return c.json(NOT_FOUND, 404);
+		if (!isRecent(user, nowSeconds()) && loosens(outreachOf(stored), limits)) return c.json(SIGN_IN_AGAIN, 403);
+		return (await setOutreach(c.env.DB, user.id, id, limits)) ? c.body(null, 204) : c.json(NOT_FOUND, 404);
+	})
 	.post("/mailboxes/:id/test", async (c) => {
 		const user = c.get("user");
 		const box = await mailboxOf(c.env.DB, user.id, c.req.param("id"));

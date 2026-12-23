@@ -42,14 +42,15 @@ export async function sendNow(server: MailServer, draft: Sendable & { identityId
 export const someRefused = (refused: number, all: number): string => `The mail server refused ${refused} of the ${all} recipients. The mail went to the others.`;
 
 /**
- * The people of the mail a draft answers, when the agent can still read that mail: who a reply-only grant may write to. Under
+ * The people of the mail a draft answers, when the agent can still read that mail: who a reply-only grant may write to. A draft is
+ * no mail to answer: an agent writes whom it likes on its own, and an agent inbox's lie in its landing mailbox's Drafts. Under
  * `senderOnly`, its one From only, and only when the mail server passed that sender's DMARC: a Reply-To or Cc widens nothing.
  */
 export async function answeredOf(server: MailServer, rules: Rules, shape: Shape, now: number, replyTo: string | null, ownSender: string | undefined): Promise<Answers | null> {
 	if (!replyTo) return null;
 	const senderOnly = rules.send?.senderOnly === true;
 	const [original] = await server.heads([replyTo], senderOnly || needsHeaders(rules));
-	if (!original || !readable(rules, original, shape.folders, now, ownSender)) return null;
+	if (!original || original.keywords.$draft === true || !readable(rules, original, shape.folders, now, ownSender)) return null;
 	const own = shape.identities.map((identity) => identity.email);
 	const from = addressesOf(original.from);
 	const received = from.length > 0 && !from.some((address) => own.includes(address));
