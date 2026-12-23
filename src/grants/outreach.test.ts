@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
+import type { Said } from "../core/said.ts";
 import { mailRefusal, outreachOf, reachedRefusal, strangersOf } from "./outreach.ts";
-import type { Outgoing } from "./rules.ts";
-import { rulesOf } from "./rules.ts";
+import { type Outgoing, rulesOf } from "./rules.ts";
 
 const NOW = 1_800_000_000;
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 const OWN = ["me@example.com", "sales@example.com"];
 const out = (recipients: string[], answered: Outgoing["answered"] = null): Outgoing => ({ from: "me@example.com", recipients, answered });
+/** A refusal's parts, as a plain object. */
+const told = (said: Said | null) => said && { block: said.block, message: said.message, more: said.more };
 const NOBODY = { day: [], mine: [], addresses: [], domains: [] };
 
 test("outreach is mail to people who are not in a received mail it answers", () => {
@@ -24,8 +26,8 @@ test("outreach is mail to people who are not in a received mail it answers", () 
 test("a mail past the people or links of one mail is refused, and an answer never is", () => {
 	const limits = { perMail: 2, links: 1 };
 	expect(mailRefusal(limits, 2, 1)).toBeNull();
-	expect(mailRefusal(limits, 3, 0)).toMatchObject({ block: "outreach_people", message: expect.stringContaining("may reach 2 people, and this draft reaches 3") });
-	expect(mailRefusal(limits, 1, 2)).toMatchObject({ block: "outreach_links", message: expect.stringContaining("may hold 1 link, and this draft holds 2") });
+	expect(told(mailRefusal(limits, 3, 0))).toMatchObject({ block: "outreach_people", message: expect.stringContaining("may reach 2 people, and this draft reaches 3") });
+	expect(told(mailRefusal(limits, 1, 2))).toMatchObject({ block: "outreach_links", message: expect.stringContaining("may hold 1 link, and this draft holds 2") });
 	expect(mailRefusal({ links: 0 }, 1, 1)?.block).toBe("outreach_links");
 	expect(mailRefusal(limits, 1, null)?.message).toContain("too long");
 	expect(mailRefusal(limits, 0, 9)).toBeNull();
@@ -36,7 +38,7 @@ test("the counts of a day and an hour say when there is room again", () => {
 	const day = [NOW - 20 * HOUR, NOW - 2 * HOUR, NOW - 60];
 	const reached = { ...NOBODY, day, mine: [NOW - 60] };
 	expect(reachedRefusal({ perDay: 4 }, {}, 1, reached, NOW)).toBeNull();
-	const full = reachedRefusal({ perDay: 4 }, {}, 2, reached, NOW);
+	const full = told(reachedRefusal({ perDay: 4 }, {}, 2, reached, NOW));
 	expect(full).toMatchObject({ block: "outreach_cap", more: null });
 	expect(full?.message).toContain(new Date((NOW + 4 * HOUR) * 1000).toISOString());
 	expect(reachedRefusal({ perHour: 2 }, {}, 1, reached, NOW)).toBeNull();
@@ -51,11 +53,11 @@ test("the counts of a day and an hour say when there is room again", () => {
 });
 
 test("someone reached before is named only in the part nothing keeps", () => {
-	const said = reachedRefusal({ addressDays: 7 }, {}, 1, { ...NOBODY, addresses: [{ who: "ada@there.example", at: NOW - DAY }] }, NOW);
+	const said = told(reachedRefusal({ addressDays: 7 }, {}, 1, { ...NOBODY, addresses: [{ who: "ada@there.example", at: NOW - DAY }] }, NOW));
 	expect(said).toMatchObject({ block: "outreach_repeat", more: expect.stringContaining("ada@there.example") });
 	expect(said?.message).not.toContain("@");
 	expect(said?.more).toContain(new Date((NOW + 6 * DAY) * 1000).toISOString());
-	const domain = reachedRefusal({ domainDays: 1 }, {}, 1, { ...NOBODY, domains: [{ who: "there.example", at: NOW }] }, NOW);
+	const domain = told(reachedRefusal({ domainDays: 1 }, {}, 1, { ...NOBODY, domains: [{ who: "there.example", at: NOW }] }, NOW));
 	expect(domain).toMatchObject({ block: "outreach_repeat", more: expect.stringContaining("there.example") });
 	expect(domain?.message).not.toContain("there.example");
 });

@@ -3,11 +3,11 @@ import { linksIn } from "./links.ts";
 import { htmlOfMarkdown } from "./markdown.ts";
 
 const PART = { blobId: "b", name: null, size: 1 };
-const mail = (text: string, html?: string, isTruncated = false) => ({
-	textBody: [{ ...PART, partId: "t", type: "text/plain" }],
-	htmlBody: html === undefined ? [] : [{ ...PART, partId: "h", type: "text/html" }],
-	bodyValues: { t: { value: text, isTruncated }, ...(html === undefined ? {} : { h: { value: html, isTruncated: false } }) },
-});
+function mail(text: string, html?: string, isTruncated = false) {
+	const bodyValues: Record<string, { value: string; isTruncated: boolean }> = { t: { value: text, isTruncated } };
+	if (html !== undefined) bodyValues.h = { value: html, isTruncated: false };
+	return { textBody: [{ ...PART, partId: "t", type: "text/plain" }], htmlBody: html === undefined ? [] : [{ ...PART, partId: "h", type: "text/html" }], bodyValues };
+}
 /** The two parts a draft of this Markdown has. */
 const written = (body: string) => linksIn(mail(body, htmlOfMarkdown(body)));
 
