@@ -63,7 +63,7 @@ function refusal(ask: AskView, at: number): string | null {
   const recipients = [...to, ...cc, ...bcc]
   const used = activity.filter((row) => row.clientId === ask.clientId && row.mailboxId === ask.mailboxId && row.at > at - DAY && sent(row)).length
   // Every example draft replies to participants of the original conversation.
-  return sendRefusal(grant.rules, { from, recipients, answered: recipients }, shapes[ask.mailboxId]?.addresses ?? [], used)?.message ?? null
+  return sendRefusal(grant.rules, { from, recipients, answered: { people: recipients, received: true } }, shapes[ask.mailboxId]?.addresses ?? [], used)?.message ?? null
 }
 
 export function decide(ask: AskView, yes: boolean): Answered {
