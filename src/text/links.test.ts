@@ -18,6 +18,7 @@ test("a link counts once, however often and however it is written", () => {
 	expect(written("https://en.example/wiki/Name_(place)")).toBe(1);
 	expect(written("**https://a.example/x** and _https://a.example/x_, `https://a.example/x`")).toBe(1);
 	expect(written("HTTPS://A.example/ and https://a.example")).toBe(1);
+	expect(written("**https://a.example** _https://a.example_ `https://a.example` (https://a.example)")).toBe(1);
 	expect(written("[One](https://a.example/x_) and (https://a.example/a_(b)_c)")).toBe(2);
 });
 
@@ -34,6 +35,17 @@ test("an address that starts like another is another, in any order", () => {
 		expect(linksIn(mail(text, '<a href="https://a.example/path">a</a>'))).toBe(2);
 		expect(written(text)).toBe(2);
 	}
+});
+
+test("an address holds its brackets, quotes and marks, so two that differ after one are two", () => {
+	for (const [one, two] of [["(x)/one", "(x)/two"], ["it's/one", "it's/two"], ["x[1]/one", "x[1]/two"], ["x_", "x"], ["*/one", "*/two"]]) {
+		const text = `https://a.example/${one} https://a.example/${two}`;
+		expect([text, linksIn(mail(text))]).toEqual([text, 2]);
+		expect([text, linksIn(mail(text, `<a href="https://a.example/${one}">a</a>`))]).toEqual([text, 2]);
+	}
+	expect(linksIn(mail("(https://a.example/x), https://a.example/x. \"https://a.example/x\""))).toBe(1);
+	expect(linksIn(mail("https://u@a.example https://u@b_c.example/x www.c.example"))).toBe(3);
+	expect(linksIn(mail("https://web.example/save/https://a.example/x and awww. www."))).toBe(1);
 });
 
 test("a mail the server cut has no count", () => {
