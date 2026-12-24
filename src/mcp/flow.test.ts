@@ -87,7 +87,11 @@ test("Mailvalet's own sign-in mail is shown to no grant, not even as a code", as
 	r.jmap.add({ id: "ours", from: [{ name: "Mailvalet", email: "mailvalet@mailvalet.test" }], subject: "482913 is your Mailvalet sign-in code", text: "Your Mailvalet sign-in code is 482913.", receivedAt: "2026-11-10T23:55:00Z" });
 	expect((await r.call("search_mail", { mailbox: r.mailbox })).mails).toEqual([]);
 	expect((await r.call("read_mail", { mailbox: r.mailbox, mail: "ours" })).error).toContain("No such mail");
-	expect(await r.call("get_code", { mailbox: r.mailbox })).toMatchObject({ found: false });
+	const told = await r.call("get_code", { mailbox: r.mailbox });
+	expect(told).toMatchObject({ found: false, note: expect.stringContaining("Mailvalet's own sign-in codes are never shown") });
+	// The same words with no such mail there: the note does not tell that one came.
+	r.jmap.mails.length = 0;
+	expect(await r.call("get_code", { mailbox: r.mailbox })).toEqual(told);
 });
 
 test("mail text is fenced and what the sender hid is left out", async () => {

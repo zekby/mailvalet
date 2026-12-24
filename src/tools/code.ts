@@ -14,7 +14,8 @@ const MINUTES_MAX = 60;
 /** How many of the newest sign-in mails are opened to look for a code. */
 const OPENED_MAX = 3;
 const CANDIDATES = 10;
-const NONE = "No sign-in mail arrived in that time. Call again with wait_seconds once it is sent.";
+/** Said whether or not such a mail came, so it tells nothing of one. */
+const NONE = "No sign-in mail arrived in that time. Call again with wait_seconds once it is sent. Mailvalet's own sign-in codes are never shown to agents: the person reads those in their mail app.";
 
 export const getCode = boxTool({
 	name: "get_code",
