@@ -4,7 +4,7 @@ import type { Env } from "../core/env.ts";
 import type { Secret } from "../imap/login.ts";
 import { basicAuth, openSession, serverUrl } from "../jmap/client.ts";
 import { MailServerError } from "../mail/server.ts";
-import { bothPorts, candidatesOf, IMAPS_PORT, looksLikeJmap, type MailServers, mailHost, mailServersOf, SMTPS_PORT, SUBMISSION_PORT, smtpOn, WELL_KNOWN } from "./discover.ts";
+import { bothPorts, candidatesOf, IMAPS_PORT, jmapAt, type MailServers, mailHost, mailServersOf, SMTPS_PORT, SUBMISSION_PORT, smtpOn, WELL_KNOWN } from "./discover.ts";
 import type { MailboxAuth } from "./providers.ts";
 import { type Place, saveMailbox } from "./store.ts";
 
@@ -43,7 +43,7 @@ async function connectJmap(env: Env, who: Who, password: string, url: URL, now: 
 		return await keep(env, who, withPassword(password), who.username, { kind: "jmap", sessionUrl: url.href, apiUrl: session.apiUrl, downloadUrl: session.downloadUrl, accountId: session.accountId }, now);
 	} catch (error) {
 		if (!(error instanceof MailServerError)) throw error;
-		return refusal(error.fault === "refused" ? "refused" : "unreachable");
+		return error.fault === "refused" ? refusal("refused") : { error: "unreachable", said: error.message };
 	}
 }
 
@@ -81,6 +81,8 @@ export async function connectImap(env: Env, who: Who, signing: Signing, servers:
 
 type Choice = { label: string; jmap: URL } | { label: string; servers: MailServers };
 
+const jmapChoice = (url: URL): Choice => ({ label: `JMAP ${url.hostname}:443`, jmap: url });
+
 function pairs(servers: MailServers[], typedName: boolean): Choice[] {
 	return servers.flatMap(({ imap, smtp, local }) => smtp.map((sending) => ({
 		label: `IMAP ${imap}:${IMAPS_PORT} + SMTP ${sending.host}:${sending.port}${sending.secure ? "" : " (STARTTLS)"}`,
@@ -90,9 +92,8 @@ function pairs(servers: MailServers[], typedName: boolean): Choice[] {
 
 async function discover(address: string, typedName: boolean): Promise<Choice[]> {
 	const [urls, servers] = await Promise.all([candidatesOf(address), mailServersOf(address)]);
-	const found = await Promise.all(urls.map(looksLikeJmap));
-	const choices: Choice[] = urls.flatMap((url, index) => (found[index] ? [{ label: `JMAP ${url.hostname}:443`, jmap: url }] : []));
-	return [...choices, ...pairs(servers, typedName)];
+	const found = await Promise.all(urls.map(jmapAt));
+	return [...found.flatMap((url) => (url ? [jmapChoice(url)] : [])), ...pairs(servers, typedName)];
 }
 
 /**
@@ -110,9 +111,12 @@ export async function connectMailbox(env: Env, userId: string, input: ConnectInp
 		const typed = serverUrl(given.includes("://") ? given : `https://${given}`);
 		if (!typed) return refusal("bad_server");
 		const url = typed.pathname === "/" ? new URL(WELL_KNOWN, typed) : typed;
-		return (await looksLikeJmap(url)) ? connectJmap(env, who, input.password, url, now) : refusal("unreachable");
-	}
-	if (input.imap?.trim() || input.smtp?.trim()) {
+		const at = await jmapAt(url);
+		if (!at) return refusal("unreachable");
+		if (at.origin === url.origin) return connectJmap(env, who, input.password, at, now);
+		// It takes its calls on another name, which the person did not type: that name waits for their yes.
+		choices = [jmapChoice(at)];
+	} else if (input.imap?.trim() || input.smtp?.trim()) {
 		const imap = typedHost(input.imap ?? "", [IMAPS_PORT]);
 		const typedSmtp = input.smtp?.trim() ? typedHost(input.smtp, [SMTPS_PORT, SUBMISSION_PORT]) : null;
 		// With only the reading server named, the sending one is looked for beside it: a name the person did not type, so it waits for their yes.

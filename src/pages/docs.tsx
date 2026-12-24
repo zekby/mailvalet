@@ -68,7 +68,7 @@ export function Docs(props: { env: Env }) {
 				<ul>
 					<li>
 						<strong>JMAP.</strong> Looked for first: the <code>_jmap._tcp</code> SRV record, then the domain itself, then your MX hosts. The password only goes to
-						an https server that answers like a JMAP server first.
+						an https server that answers like a JMAP server first. A server that takes its calls on another name is offered by that name.
 					</li>
 					<li>
 						<strong>IMAP and SMTP.</strong> Used when there is no JMAP server. Mail is read over IMAP with TLS on port 993 and sent over SMTP with TLS on port 465,

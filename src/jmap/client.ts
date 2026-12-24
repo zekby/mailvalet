@@ -72,6 +72,7 @@ const sameOrigin = (value: unknown, origin: string): string | null => (typeof va
 export async function openSession(sessionUrl: URL, auth: string): Promise<Session> {
 	const raw = (await getJson(sessionUrl, auth)) as RawSession;
 	const apiUrl = sameOrigin(raw.apiUrl, sessionUrl.origin);
+	if (!apiUrl && typeof raw.apiUrl === "string") throw new MailServerError("unreachable", "The mail server takes calls on another address, and the password goes only to the one you chose. Give that other server's name.");
 	const accountId = raw.primaryAccounts?.[CAPABILITY.mail];
 	if (!apiUrl || typeof accountId !== "string") throw new MailServerError("unreachable", "The mail server's answer names no mail account on its own address.");
 	const capabilities = raw.accounts?.[accountId]?.accountCapabilities ?? {};
