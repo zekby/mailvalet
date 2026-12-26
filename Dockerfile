@@ -1,6 +1,6 @@
 # The base image by the digest of its multi-arch index (linux/amd64, linux/arm64), so a build is the same everywhere.
 # Dependabot moves it (.github/dependabot.yml).
-FROM oven/bun:1-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS builder
+FROM oven/bun:1-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS builder
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -17,7 +17,7 @@ COPY deploy ./deploy
 
 RUN bun run build:relay && bun run build:ui && bun run --cwd web build
 
-FROM oven/bun:1-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS runtime
+FROM oven/bun:1-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
