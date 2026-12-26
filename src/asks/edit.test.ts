@@ -72,6 +72,16 @@ test("after edits A -> B -> C, every draft id the agent was answered with still 
 	expect(r.db.sqlite.prepare("SELECT count(*) AS n FROM ask_alias").get()).toEqual({ n: 0 });
 });
 
+test("editing a waiting draft drops an unsafe stored From name without changing its address", async () => {
+	const r = await rig("ask");
+	const { draft, ask } = await waiting(r, { to: ["reader@example.com"], subject: "Example", body: "Hello." });
+	const mail = r.jmap.mail(draft);
+	if (!mail) throw new Error("no draft");
+	mail.from = [{ email: "me@example.com", name: "Team\u0000note" }];
+	expect(await editDraft(r.env, USER, ask.id, { revision: 0, subject: "Example", text: "Updated." }, NOW)).toEqual({ revision: 1 });
+	expect(r.jmap.mail((await only(r)).emailId)?.from).toEqual([{ email: "me@example.com", name: null }]);
+});
+
 test("a draft's files go with it into the new draft", async () => {
 	const r = await rig("ask");
 	r.jmap.add({ id: "filed", attachments: [{ blobId: "b1", type: "application/pdf", name: "plan.pdf", size: 10 }] });

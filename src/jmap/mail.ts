@@ -1,5 +1,5 @@
 // Reading a mailbox over JMAP Mail (RFC 8621): folders, sending addresses, searches, whole mails.
-import { BODY_BYTES, type Counts, type Found, type Identity, type MailFull, type MailHead, type Query, type Shape } from "../mail/model.ts";
+import { BODY_BYTES, type Counts, type Found, type Identity, type MailFull, type MailHead, type Query, senderName, type Shape } from "../mail/model.ts";
 import { MailServerError } from "../mail/server.ts";
 import { textOfPart } from "../text/clean.ts";
 import { type Answers, CAPABILITY, call, type Conn, type Invocation, resultOf } from "./client.ts";
@@ -62,7 +62,7 @@ export async function shape(conn: Conn): Promise<Shape & { counts: Counts }> {
 	return {
 		folders: boxes.map((box) => ({ id: box.id, name: box.name, role: box.role, parentId: box.parentId })),
 		counts: Object.fromEntries(boxes.map((box) => [box.id, { total: box.totalEmails, unread: box.unreadEmails }])),
-		identities: withIdentities ? listOf<Identity>(answers, "i").map((one) => ({ id: one.id, email: one.email.toLowerCase(), name: one.name ?? "" })) : [],
+		identities: withIdentities ? listOf<Identity>(answers, "i").map((one) => ({ id: one.id, email: one.email.toLowerCase(), name: senderName(one.name) ?? "" })) : [],
 	};
 }
 

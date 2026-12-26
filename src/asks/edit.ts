@@ -5,7 +5,7 @@
 // not move to is removed instead. The send keeps its id and its end.
 import { randomId } from "../core/crypto.ts";
 import type { Env } from "../core/env.ts";
-import { folderOfRole } from "../mail/model.ts";
+import { folderOfRole, senderName } from "../mail/model.ts";
 import { type Fault, FORWARD_BYTES_MAX, type MailServer, MailServerError } from "../mail/server.ts";
 import { markMailbox, withServer } from "../mailboxes/open.ts";
 import { type Mailbox, mailboxOf } from "../mailboxes/store.ts";
@@ -78,7 +78,7 @@ async function rewrite(db: D1Database, server: MailServer, ask: Ask, lock: strin
 	if (mail.attachments.reduce((sum, file) => sum + file.size, 0) > FORWARD_BYTES_MAX) return refusal("too_large");
 	const newId = await server.createDraft({
 		draftsId,
-		from: sender,
+		from: { email: sender.email, name: senderName(sender.name) },
 		to: mail.to ?? [],
 		cc: mail.cc ?? [],
 		bcc: mail.bcc ?? [],
