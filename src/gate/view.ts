@@ -10,7 +10,7 @@
 // - A head (`search`, `heads`) is checked by its headers only, so its body is not known to hold: `bodyHolds` false, and the
 //   server's preview of that body is never shown. A whole mail (`fulls`) has its body read and checked against the stamp's
 //   digest, one mail at a time, so a changed text or file does not hold.
-import type { Folder, MailFull, MailHead, Shape } from "../mail/model.ts";
+import { type Folder, type MailFull, type MailHead, senderName, type Shape } from "../mail/model.ts";
 import { MailServerError, type MailServer } from "../mail/server.ts";
 import { blockEnd } from "../mail/headers.ts";
 import { type Carrier, GATE_IDENTITY } from "./carriers/carrier.ts";
@@ -33,8 +33,9 @@ function foldersOf(all: readonly Folder[], folderId: string | null): Folder[] {
 
 export function gateView(server: MailServer, inbox: Inbox, key: CryptoKey, carrier: Carrier | null): MailServer {
 	let kept: Promise<Shape> | null = null;
+	const name = inbox.name === inbox.address ? "" : (senderName(inbox.name) ?? "");
 	const shape = (): Promise<Shape> =>
-		(kept ??= server.shape().then((all) => ({ folders: foldersOf(all.folders, inbox.folderId), identities: [{ id: GATE_IDENTITY, email: inbox.address, name: inbox.name === inbox.address ? "" : inbox.name }] })));
+		(kept ??= server.shape().then((all) => ({ folders: foldersOf(all.folders, inbox.folderId), identities: [{ id: GATE_IDENTITY, email: inbox.address, name }] })));
 
 	const marked = async <M extends MailHead>(mail: M): Promise<{ mail: M; stamp: Stamped | null }> => {
 		const stamp = await stampOf(key, inbox.id, mail.headers);

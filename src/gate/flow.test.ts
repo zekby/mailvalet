@@ -50,6 +50,13 @@ test("the inbox is listed as itself: its address, its Inbox, no landing mailbox,
 	expect(await r.tools()).not.toContain("send_mail");
 });
 
+test("an inbox's own identity also leaves unsafe names out of Drafts", async () => {
+	const r = await inboxRig();
+	r.db.sqlite.prepare("UPDATE mailbox SET name = ?1 WHERE id = ?2").run("Team\u2028note", INBOX);
+	const result = await r.call("draft_mail", { mailbox: INBOX, to: ["reader@example.com"], subject: "Example", body: "Hello." });
+	expect(r.jmap.mail(String(result.draft))?.from).toEqual([{ email: ADDRESS, name: null }]);
+});
+
 test("an inbox on a domain the copy no longer shares opens nothing", async () => {
 	const r = await inboxRig();
 	r.env.INBOX_DOMAINS = "other.example.com";

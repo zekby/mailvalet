@@ -64,6 +64,45 @@ test("draft_mail populates In-Reply-To fallback and caps RFC 5322 References", a
 	expect([savedRefs[0], savedRefs.at(-1)]).toEqual(["r0@x", "m3@x"]);
 });
 
+test("draft_mail drops a multiline JMAP identity name in full but still sends from the reply alias", async () => {
+	const r = await rig("full");
+	r.jmap.identities.push({ id: "alias", email: "ALIAS@example.com", name: "Example team\r\nSecond line" });
+	r.jmap.add({ id: "question", to: [{ name: null, email: "alias@example.com" }] });
+	const reply = await r.call("draft_mail", { mailbox: r.mailbox, reply_to: "question", body: "Thanks." });
+	expect(reply.from).toBe("alias@example.com");
+	expect(r.jmap.mail(String(reply.draft))?.from).toEqual([{ email: "alias@example.com", name: null }]);
+	expect(await r.call("send_mail", { mailbox: r.mailbox, draft: reply.draft })).toMatchObject({ state: "sent", from: "alias@example.com" });
+});
+
+test("draft_mail keeps short Unicode names but never the prefix of a long identity name", async () => {
+	const r = await rig("draft");
+	const input = { mailbox: r.mailbox, to: ["reader@example.com"], subject: "Example", body: "Hello." };
+	const limit = "界".repeat(80);
+	for (const [name, expected] of [[`${limit}x`, null], [limit, limit], ["  Café 東京  ", "Café 東京"], ["   ", null]] as const) {
+		r.jmap.identities = [{ id: "team", email: "me@example.com", name }];
+		const draft = await r.call("draft_mail", input);
+		expect(r.jmap.mail(String(draft.draft))?.from).toEqual([{ email: "me@example.com", name: expected }]);
+	}
+});
+
+test("send_mail checks the stored From without repeating its contents or spending the draft", async () => {
+	const r = await rig("full");
+	const written = await r.call("draft_mail", { mailbox: r.mailbox, to: ["reader@example.com"], subject: "Example", body: "Hello." });
+	const mail = r.jmap.mail(String(written.draft));
+	if (!mail) throw new Error("no draft");
+	const send = () => r.call("send_mail", { mailbox: r.mailbox, draft: mail.id });
+	const address = { email: "me@example.com", name: null };
+	mail.from = [{ ...address, name: "Example note".repeat(10) }];
+	const refused = await send();
+	expect(refused.error).toContain("draft_mail");
+	expect(refused.error).not.toContain("Example note");
+	mail.from = [address, { email: "other@example.com", name: "Other" }];
+	expect((await send()).error).toContain("draft_mail");
+	expect(r.jmap.sent).toEqual([]);
+	mail.from = [address];
+	expect((await send()).state).toBe("sent");
+});
+
 test("read-only JMAP accounts work without submission capability", async () => {
 	const r = await rig("read");
 	r.jmap.readOnly = true;

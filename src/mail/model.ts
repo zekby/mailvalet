@@ -114,6 +114,13 @@ export function pathOf(all: readonly Folder[], folder: Folder): string {
 
 export const addressesOf = (...lists: (Address[] | null | undefined)[]): string[] => lists.flatMap((list) => list ?? []).map((one) => one.email.toLowerCase());
 
+/** A server may put an account note in the sender's name. Never keep even a prefix of it. Check the raw value before trimming:
+ * at most 80 Unicode code points, without controls, formatting marks, lone surrogates or line and paragraph breaks. */
+export function senderName(value: unknown): string | null {
+	if (typeof value !== "string" || !/^[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]{1,80}$/u.test(value)) return null;
+	return value.trim() || null;
+}
+
 const REFERENCES_MAX = 20;
 
 /** RFC 5322 §3.6.4 reply References chain: existing chain or In-Reply-To, plus Message-ID, deduplicated and capped at root + latest. */
