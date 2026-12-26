@@ -3,7 +3,7 @@
   "name": "io.github.zekby/mailvalet",
   "title": "Mailvalet",
   "description": "Scoped MCP server for your JMAP or IMAP/SMTP mailbox and agent inboxes: per-agent rules, approvals.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "websiteUrl": "https://mailvalet.app",
   "repository": {
     "url": "https://github.com/zekby/mailvalet",
