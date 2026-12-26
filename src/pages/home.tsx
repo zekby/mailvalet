@@ -10,7 +10,9 @@ import { Page } from "./ui/layout.tsx";
 import { dailyCalls } from "../guards/quota.ts";
 import { SOURCE_URL } from "./ui/site.ts";
 
-function Hero() {
+const intro = (inboxes: boolean) => `An open-source MCP server for your own mailbox${inboxes ? " and agent inboxes" : ""}.`;
+
+function Hero({ inboxes }: { inboxes: boolean }) {
 	return (
 		<section class="hero text-center" aria-labelledby="intro">
 			<img class="postal-art pigeon" src="/postal.webp" alt="" width="440" height="440" />
@@ -20,7 +22,7 @@ function Hero() {
 			</svg>
 			<h1 id="intro" class="heading-1 ink">Email for AI agents.<br />You set the rules.</h1>
 			<p class="hero-copy">
-				An open-source MCP server for your own mailbox and agent inboxes.{" "}
+				{intro(inboxes)}{" "}
 				<br class="max-lg:hidden" />Choose what each agent can read, draft, and send, or self-host on Cloudflare.
 			</p>
 			<div class="hero-actions">
@@ -123,14 +125,12 @@ function Steps({ address }: { address: string }) {
 	);
 }
 
-const DESCRIPTION = "Open-source MCP server for your own mailbox. Limit what AI agents can read, draft, and send, approve replies first, or self-host on Cloudflare.";
-
 /** The start page's structured data: what Mailvalet is, at this copy's address. */
-export const softwareData = (env: Pick<Env, "PUBLIC_URL">) => ({
+export const softwareData = (env: Pick<Env, "PUBLIC_URL" | "INBOX_PROVISIONING" | "INBOX_DOMAINS">) => ({
 	"@context": "https://schema.org",
 	"@type": "SoftwareApplication",
 	name: "Mailvalet",
-	description: DESCRIPTION,
+	description: `${intro(offersInboxes(env))} Give AI agents scoped access with optional send approvals. You can self-host on Cloudflare.`,
 	url: env.PUBLIC_URL,
 	applicationCategory: "DeveloperApplication",
 	operatingSystem: "Web",
@@ -139,9 +139,11 @@ export const softwareData = (env: Pick<Env, "PUBLIC_URL">) => ({
 });
 
 export function Home({ env }: { env: Env }) {
+	const data = softwareData(env);
+	const inboxes = offersInboxes(env);
 	return (
-		<Page title="Mailvalet | Email for AI agents on your terms" description={DESCRIPTION} path="/" data={softwareData(env)}>
-			<Hero />
+		<Page title="Mailvalet | Email for AI agents on your terms" description={data.description} path="/" data={data}>
+			<Hero inboxes={inboxes} />
 			<Gallery />
 			<Permissions />
 			<Shield />
@@ -150,7 +152,7 @@ export function Home({ env }: { env: Env }) {
 			<SelfHost />
 			<Steps address={`${env.PUBLIC_URL}/mcp`} />
 			<div class="wrap">
-				<Questions calls={dailyCalls(env)} inboxes={offersInboxes(env)} />
+				<Questions calls={dailyCalls(env)} inboxes={inboxes} />
 				<Invitation />
 			</div>
 		</Page>
