@@ -24,12 +24,31 @@ test("the sitemap lists every public HTML page at this copy's address, and nothi
 	expect(PUBLIC_PAGES.map((page) => page.path)).toContain("/sitemap.xml");
 });
 
-test("the start page carries SoftwareApplication data and loads nothing from another site", async () => {
+for (const inboxes of [true, false]) {
+	test(`the start page descriptions match the hero with agent inboxes ${inboxes ? "on" : "off"}`, async () => {
+		const copy = inboxes ? env : { ...env, INBOX_DOMAINS: "agents.example.org", INBOX_PROVISIONING: "off" };
+		const html = await (await publicPages.request("/", {}, copy)).text();
+		const block = html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)?.[1];
+		if (!block) throw new Error("no JSON-LD");
+		const data = JSON.parse(block);
+		expect(data).toMatchObject({ "@type": "SoftwareApplication", name: "Mailvalet", url: copy.PUBLIC_URL, isAccessibleForFree: true });
+		expect(html).not.toContain("FAQPage");
+		expect(html).toContain(`<meta name="description" content="${data.description}"`);
+		expect(html).toContain(`<meta property="og:description" content="${data.description}"`);
+		const hero = html.match(/<p class="hero-copy">(.+?)<\/p>/)?.[1] ?? "";
+		expect(hero).toContain("your own mailbox");
+		expect(hero).toContain("what each agent can read, draft, and send");
+		expect(html).toContain("Review each draft before it goes out");
+		expect(/agent inboxes/i.test(hero)).toBe(inboxes);
+		expect(/agent inboxes/i.test(data.description)).toBe(inboxes);
+		expect(data.description).toContain("mailbox");
+		expect(data.description).toContain("scoped access");
+		expect(data.description).toContain("send approvals");
+	});
+}
+
+test("the start page loads nothing from another site", async () => {
 	const html = await (await publicPages.request("/", {}, env)).text();
-	const block = html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)?.[1];
-	if (!block) throw new Error("no JSON-LD");
-	expect(JSON.parse(block)).toMatchObject({ "@type": "SoftwareApplication", name: "Mailvalet", url: "https://mail.example", isAccessibleForFree: true });
-	expect(html).not.toContain("FAQPage");
 	expect(html).not.toMatch(/<(script|img|link)[^>]+(src|href)="https?:\/\/(?!mail\.example)/);
 });
 
