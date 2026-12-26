@@ -85,6 +85,24 @@ test("draft_mail keeps short Unicode names but never the prefix of a long identi
 	}
 });
 
+test("send_mail checks the stored From without repeating its contents or spending the draft", async () => {
+	const r = await rig("full");
+	const written = await r.call("draft_mail", { mailbox: r.mailbox, to: ["reader@example.com"], subject: "Example", body: "Hello." });
+	const mail = r.jmap.mail(String(written.draft));
+	if (!mail) throw new Error("no draft");
+	const send = () => r.call("send_mail", { mailbox: r.mailbox, draft: mail.id });
+	const address = { email: "me@example.com", name: null };
+	mail.from = [{ ...address, name: "Example note".repeat(10) }];
+	const refused = await send();
+	expect(refused.error).toContain("draft_mail");
+	expect(refused.error).not.toContain("Example note");
+	mail.from = [address, { email: "other@example.com", name: "Other" }];
+	expect((await send()).error).toContain("draft_mail");
+	expect(r.jmap.sent).toEqual([]);
+	mail.from = [address];
+	expect((await send()).state).toBe("sent");
+});
+
 test("read-only JMAP accounts work without submission capability", async () => {
 	const r = await rig("read");
 	r.jmap.readOnly = true;

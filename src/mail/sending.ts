@@ -1,13 +1,13 @@
 // Sending a draft that is still a draft: read back from the mail server, so what leaves is what is in Drafts now and the rules are
 // checked against the mail itself. The tool runs this, and so does the panel when the person says yes to a waiting send.
 import type { Env } from "../core/env.ts";
-import type { Said } from "../core/said.ts";
+import { Said } from "../core/said.ts";
 import { strangersOf } from "../grants/outreach.ts";
 import { mailRefusal, noneRefusal, reachedRefusal } from "../grants/outreach-said.ts";
 import { type Answers, type Rules, sendRefusal } from "../grants/rules.ts";
 import type { GrantedMailbox } from "../grants/store.ts";
 import { linksIn } from "../text/links.ts";
-import { addressesOf, folderOfRole, type MailFull, type Shape } from "./model.ts";
+import { addressesOf, folderOfRole, type MailFull, senderName, type Shape } from "./model.ts";
 import { type Reach, reachedOf, reachOf } from "./outreach.ts";
 import type { MailServer, Sent } from "./server.ts";
 import { needsHeaders, readable } from "../tools/view.ts";
@@ -59,8 +59,16 @@ export async function answeredOf(server: MailServer, rules: Rules, shape: Shape,
 	return { people: addressesOf(original.from, original.replyTo, original.to, original.cc), received };
 }
 
+/** Submission sends the stored mail by id. Cleaning a name in memory cannot fix an old or changed draft. */
+function fromRefusal(mail: MailFull): Said | null {
+	if (mail.from?.length !== 1) return new Said("The draft needs one From address. Write it again with draft_mail.", null, "send_from");
+	const name = mail.from[0]?.name ?? "";
+	if (name !== "" && senderName(name) === null) return new Said("The draft has an unsafe From name. Write it again with draft_mail.", null, "send_from");
+	return null;
+}
+
 /**
- * Whether a draft may leave now: the grant's send rules, then the mailbox's limits on outreach. Both ways a mail leaves ask this,
+ * Whether a draft may leave now: the grant's send rules, the stored From and the mailbox's limits on outreach. Both ways a mail leaves ask this,
  * and take the slot (slots.ts) with the `reach` it answers. `sentToday`: the agent's sends that count toward its day.
  */
 export async function checkSend(env: Env, server: MailServer, box: GrantedMailbox, clientId: string, shape: Shape, draft: Sendable, replyTo: string | null, sentToday: number, now: number): Promise<{ refusal: Said | null; reach: Reach }> {
@@ -70,6 +78,7 @@ export async function checkSend(env: Env, server: MailServer, box: GrantedMailbo
 	const reach = await reachOf(env, box, strangers);
 	const refusal =
 		sendRefusal(box.rules, out, own, sentToday) ??
+		fromRefusal(draft.mail) ??
 		noneRefusal(box.outreach, box.rules, strangers.length) ??
 		mailRefusal(box.outreach, strangers.length, box.outreach.links === undefined ? 0 : linksIn(draft.mail)) ??
 		reachedRefusal(box.outreach, box.rules, reach.contacts.length, await reachedOf(env.DB, box, clientId, reach, now), now);

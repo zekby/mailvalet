@@ -82,6 +82,20 @@ test("editing a waiting draft drops an unsafe stored From name without changing 
 	expect(r.jmap.mail((await only(r)).emailId)?.from).toEqual([{ email: "me@example.com", name: null }]);
 });
 
+test("approval rechecks a From name changed after the send was requested", async () => {
+	const r = await rig("ask");
+	const { draft, ask } = await waiting(r, { to: ["reader@example.com"], subject: "Example", body: "Hello." });
+	const mail = r.jmap.mail(draft);
+	if (!mail) throw new Error("no draft");
+	mail.from = [{ email: "me@example.com", name: "Example\u202enote" }];
+	const yes = await decide(r.db, USER, ask.id, true, NOW);
+	const result = await runAsk(r.env, yes as Ask, NOW);
+	expect(result.state).toBe("failed");
+	expect(result.reason).toContain("draft_mail");
+	expect(result.reason).not.toContain("Example");
+	expect(r.jmap.sent).toEqual([]);
+});
+
 test("a draft's files go with it into the new draft", async () => {
 	const r = await rig("ask");
 	r.jmap.add({ id: "filed", attachments: [{ blobId: "b1", type: "application/pdf", name: "plan.pdf", size: 10 }] });

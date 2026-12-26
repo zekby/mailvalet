@@ -4,6 +4,7 @@ All notable changes to Mailvalet. Upgrade a self-hosted copy with `bun run upgra
 
 ## Unreleased
 
+- New and rewritten drafts leave out the From name if it exceeds 80 Unicode code points or contains line breaks, controls or formatting marks. The address stays the same. If a saved draft has an unsafe name or more than one From address, Mailvalet asks for a new draft instead of sending it, even after approval.
 - Outreach limits (`src/grants/outreach.ts`): a mailbox or agent inbox can limit mail to people who are not in a received mail it answers, for all its agents together: people in 24 hours, in one hour and on one mail, days before the same address or domain again, and links. 0 people in 24 hours means answers only. A grant can hold its agent to less (`send.outreachPerDay`). The panel and `list_mailboxes` tell what is left. Checked in the same database step as the send, after a yes too. Who was reached is kept as keyed hashes only, for 90 days. Panel API: `PUT /mailboxes/:id/outreach`; managers and agents only read the limits. Migration `0007_outreach.sql`.
 - An answer to a draft counts as an answer to no one, so a `send.replyOnly` grant no longer reaches people through a draft its agent wrote to them.
 - Over JMAP, a mail that left is told as sent also when the server answers its move to Sent with an error. Before, the draft could be sent again.
